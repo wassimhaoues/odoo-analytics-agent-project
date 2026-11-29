@@ -1,0 +1,170 @@
+%% Based on the ITBS report template (PFE ITBS V3, Ahmad Ben Taleb, 2026), adapted for a
+%% mini-project. Build: ./scripts/report.sh (pinned TeX Live in Docker). Writing rules:
+%% .claude/skills/academic-report. Main file name kept as in TexPage (rapport.tex).
+
+\documentclass[a4paper, oneside, 12pt, final]{extreport}
+
+\parindent 0cm
+\usepackage{makeidx}
+\usepackage{tcolorbox}
+\makeindex
+\usepackage[english]{babel}
+\usepackage{amsthm}
+\newtheorem{definition}{Definition}[chapter]
+
+\providecommand{\keywords}[1]{\textbf{\textit{Mots clés---}} #1}
+\providecommand{\keywordss}[1]{\textbf{\textit{Keywords---}} #1}
+
+\usepackage{etoolbox}
+\usepackage[nottoc]{tocbibind}
+
+\textwidth 18cm
+\textheight 24cm
+\topmargin -0.5cm
+\oddsidemargin -1cm
+
+% font encoding for PDFLaTeX or XeLaTeX
+\usepackage{ifxetex}
+\ifxetex
+  \usepackage{fontspec}
+\else
+  \usepackage[T1]{fontenc}
+  \usepackage[utf8]{inputenc}
+  \usepackage{lmodern}
+\fi
+
+\usepackage{graphicx}
+\graphicspath{{figures/}}
+\usepackage{tabularx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{url}
+\usepackage{xcolor}
+\usepackage{microtype}
+\setlength{\emergencystretch}{3em}
+
+% Visible marker for anything still to fill or verify (rule: never invent; see the skill)
+\newcommand{\todo}[1]{\textcolor{red}{\textbf{[TODO: #1]}}}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Report metadata
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\newcommand{\reportTitle}{\textsc{Mini-Projet}}
+\newcommand{\reportAuthorOne}{Ala \todo{nom}}
+\newcommand{\reportAuthorTwo}{Wassim \todo{nom}}
+\newcommand{\reportAuthor}{\reportAuthorOne{} \& \reportAuthorTwo}
+\newcommand{\reportSubject}{CommercePulse: Event Analytics, a Big-Data Pipeline and an AI Analyst for an Odoo eCommerce Store}
+\newcommand{\academicSupervisor}{\todo{encadrant académique}}
+\newcommand{\ITBS}{%
+  \\ Ecole Supérieure Privée des Technologies de l'Information et de Management de Nabeul
+}
+\newcommand{\AU}{\centering \textbf{Année Universitaire 2026-2027}}
+
+\title{\reportSubject}
+\author{\reportAuthor}
+
+\usepackage[acronym,toc,section=chapter]{glossaries}
+\makeglossaries
+\input{frontmatter/acronyms}
+
+\pagenumbering{roman}
+
+\begin{document}
+\thispagestyle{empty}
+\begin{titlepage}
+\begin{center}
+
+\includegraphics[scale=0.20]{embleme.jpg}
+\vspace{0.5cm}
+
+{%
+  \fontsize{9pt}{9pt}\selectfont%
+  \begin{tabular}{c}
+    R\'epublique Tunisienne \\
+    Minist\`ere de l'Enseignement Supérieur et de la Recherche Scientifique   \ITBS{}\\
+  \end{tabular}
+}
+
+\vspace{1cm}
+
+\includegraphics[scale=0.1]{logonoir.png}
+
+\vspace{30pt}
+{\fontsize{30pt}{30pt}\selectfont \reportTitle}
+
+\vspace{20pt}
+{\textbf{\large \todo{diplôme et spécialité}}}\\
+
+\vspace{15pt}
+\textbf{\textit{Réalisé par}}\\
+\vspace{10pt} {%
+  \fontsize{14pt}{14pt}\selectfont%
+  {\bfseries\Large \reportAuthorOne}\\[4pt]
+  {\bfseries\Large \reportAuthorTwo}\\
+}%
+
+\vspace{15pt} {%
+  \fontsize{22pt}{26pt}\selectfont%
+  \rule{0.5\textwidth}{.4pt}\\
+  \vspace{10pt}
+  \reportSubject{}\\%
+  \vspace{10pt}
+  \rule{0.5\textwidth}{.4pt}
+}
+
+\vspace{30pt}
+\textbf{Encadrant Académique :} \academicSupervisor
+
+\end{center}
+\vfill
+\AU\\
+\end{titlepage}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Front matter
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\input{frontmatter/accord_depot}
+\input{frontmatter/dedication}
+\input{frontmatter/acknowledgment}
+\input{frontmatter/abstract}
+
+\addtocontents{toc}{\protect\setcounter{tocdepth}{2}}
+\tableofcontents
+\listoffigures
+\listoftables
+\printglossaries
+
+\cleardoublepage
+\newpage
+\pagenumbering{arabic}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Chapters
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\chapter*{General Introduction}
+\label{chap:introduction}
+\markboth{\MakeUppercase{General Introduction}}{}%
+\addcontentsline{toc}{chapter}{General Introduction}
+\input{chapters/introduction}
+
+\chapter{State of the Art and Technology Study}
+\label{chap:state_of_the_art}
+\input{chapters/ch1_state_of_the_art}
+
+\chapter*{Conclusion and Perspectives}
+\label{chap:conclusion}
+\markboth{\MakeUppercase{Conclusion and Perspectives}}{}%
+\addcontentsline{toc}{chapter}{Conclusion and Perspectives}
+\input{chapters/conclusion}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% References
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\bibliographystyle{apalike}
+\renewcommand{\bibname}{References}
+\bibliography{references}
+
+\cleardoublepage
+\printindex
+
+\end{document}

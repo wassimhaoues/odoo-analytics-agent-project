@@ -1,0 +1,296 @@
+% References for the report. Rule (.claude/skills/academic-report): only sources that were
+% actually checked; web pages carry the access date in `note`. Style: apalike (BibTeX).
+
+% ---------------------------------------------------------------- streaming and storage
+@inproceedings{kreps2011kafka,
+  author    = {Kreps, Jay and Narkhede, Neha and Rao, Jun},
+  title     = {Kafka: a Distributed Messaging System for Log Processing},
+  booktitle = {Proceedings of the 6th International Workshop on Networking Meets Databases (NetDB)},
+  year      = {2011},
+  xverified = {2026-11-29: no DOI (workshop); paper and authors confirmed via odbms.org and the Apache wiki NetDB PDF}
+}
+
+@inproceedings{armbrust2018structured,
+  author    = {Armbrust, Michael and Das, Tathagata and Torres, Joseph and Yavuz, Burak and Zhu, Shixiong and Xin, Reynold and Ghodsi, Ali and Stoica, Ion and Zaharia, Matei},
+  title     = {Structured Streaming: A Declarative {API} for Real-Time Applications in {Apache Spark}},
+  booktitle = {Proceedings of the 2018 International Conference on Management of Data (SIGMOD)},
+  pages     = {601--613},
+  year      = {2018},
+  doi       = {10.1145/3183713.3190664}
+}
+
+@article{zaharia2016spark,
+  author  = {Zaharia, Matei and Xin, Reynold S. and Wendell, Patrick and Das, Tathagata and Armbrust, Michael and Dave, Ankur and Meng, Xiangrui and Rosen, Josh and Venkataraman, Shivaram and Franklin, Michael J. and Ghodsi, Ali and Gonzalez, Joseph and Shenker, Scott and Stoica, Ion},
+  title   = {{Apache Spark}: A Unified Engine for Big Data Processing},
+  journal = {Communications of the ACM},
+  volume  = {59},
+  number  = {11},
+  pages   = {56--65},
+  year    = {2016},
+  doi     = {10.1145/2934664}
+}
+
+@article{carbone2015flink,
+  author  = {Carbone, Paris and Katsifodimos, Asterios and Ewen, Stephan and Markl, Volker and Haridi, Seif and Tzoumas, Kostas},
+  title   = {{Apache Flink}: Stream and Batch Processing in a Single Engine},
+  journal = {Bulletin of the IEEE Computer Society Technical Committee on Data Engineering},
+  volume  = {38},
+  number  = {4},
+  pages   = {28--38},
+  year    = {2015}
+}
+
+@article{akidau2015dataflow,
+  author  = {Akidau, Tyler and Bradshaw, Robert and Chambers, Craig and Chernyak, Slava and Fern{\'a}ndez-Moctezuma, Rafael J. and Lax, Reuven and McVeety, Sam and Mills, Daniel and Perry, Frances and Schmidt, Eric and Whittle, Sam},
+  title   = {The Dataflow Model: A Practical Approach to Balancing Correctness, Latency, and Cost in Massive-Scale, Unbounded, Out-of-Order Data Processing},
+  journal = {Proceedings of the VLDB Endowment},
+  volume  = {8},
+  number  = {12},
+  pages   = {1792--1803},
+  year    = {2015}
+}
+
+@inproceedings{shvachko2010hdfs,
+  author    = {Shvachko, Konstantin and Kuang, Hairong and Radia, Sanjay and Chansler, Robert},
+  title     = {The {Hadoop} Distributed File System},
+  booktitle = {Proceedings of the 26th IEEE Symposium on Mass Storage Systems and Technologies (MSST)},
+  pages     = {1--10},
+  year      = {2010},
+  doi       = {10.1109/MSST.2010.5496972}
+}
+
+@book{marz2015bigdata,
+  author    = {Marz, Nathan and Warren, James},
+  title     = {Big Data: Principles and Best Practices of Scalable Realtime Data Systems},
+  publisher = {Manning},
+  address   = {Shelter Island, NY},
+  year      = {2015},
+  xverified    = {2026-11-29: Manning book, 2015; well-known primary source, checked by hand}
+}
+
+@misc{kreps2014lambda,
+  author       = {Kreps, Jay},
+  title        = {Questioning the {Lambda} Architecture},
+  howpublished = {O'Reilly Radar, \url{https://www.oreilly.com/radar/questioning-the-lambda-architecture/}},
+  year         = {2014},
+  note         = {Accessed 2026-11-29}
+}
+
+@inproceedings{karimov2018benchmarking,
+  author    = {Karimov, Jeyhun and Rabl, Tilmann and Katsifodimos, Asterios and Samarev, Roman and Heiskanen, Henri and Markl, Volker},
+  title     = {Benchmarking Distributed Stream Data Processing Systems},
+  booktitle = {Proceedings of the 34th IEEE International Conference on Data Engineering (ICDE)},
+  pages     = {1519--1530},
+  year      = {2018},
+  doi       = {10.1109/ICDE.2018.00169}
+}
+
+@misc{confluent2020benchmark,
+  author       = {{Confluent}},
+  title        = {Benchmarking {Apache Pulsar}, {Kafka}, and {RabbitMQ}},
+  howpublished = {\url{https://www.confluent.io/blog/kafka-fastest-messaging-system/}},
+  year         = {2020},
+  note         = {Vendor benchmark (OpenMessaging Benchmark). Accessed 2026-11-29}
+}
+
+@misc{richardson2018outbox,
+  author       = {Richardson, Chris},
+  title        = {Pattern: Transactional Outbox},
+  howpublished = {\url{https://microservices.io/patterns/data/transactional-outbox.html}},
+  year         = {2018},
+  note         = {Accessed 2026-11-29}
+}
+
+% ---------------------------------------------------------------- anomaly detection
+@article{chandola2009anomaly,
+  author  = {Chandola, Varun and Banerjee, Arindam and Kumar, Vipin},
+  title   = {Anomaly Detection: A Survey},
+  journal = {ACM Computing Surveys},
+  volume  = {41},
+  number  = {3},
+  pages   = {15:1--15:58},
+  year    = {2009},
+  doi     = {10.1145/1541880.1541882}
+}
+
+@misc{hochenbaum2017automatic,
+  author       = {Hochenbaum, Jordan and Vallis, Owen S. and Kejariwal, Arun},
+  title        = {Automatic Anomaly Detection in the Cloud Via Statistical Learning},
+  howpublished = {arXiv:1704.07706},
+  year         = {2017}
+}
+
+@inproceedings{lavin2015nab,
+  author    = {Lavin, Alexander and Ahmad, Subutai},
+  title     = {Evaluating Real-Time Anomaly Detection Algorithms -- the {Numenta} Anomaly Benchmark},
+  booktitle = {Proceedings of the 14th IEEE International Conference on Machine Learning and Applications (ICMLA)},
+  year      = {2015},
+  note      = {arXiv:1510.03336}
+}
+
+@article{ahmad2017unsupervised,
+  author  = {Ahmad, Subutai and Lavin, Alexander and Purdy, Scott and Agha, Zuha},
+  title   = {Unsupervised Real-Time Anomaly Detection for Streaming Data},
+  journal = {Neurocomputing},
+  volume  = {262},
+  pages   = {134--147},
+  year    = {2017},
+  doi     = {10.1016/j.neucom.2017.04.070}
+}
+
+@misc{numenta2026nab,
+  author       = {{Numenta}},
+  title        = {The {Numenta} Anomaly Benchmark ({NAB}): repository and scoreboard},
+  howpublished = {\url{https://github.com/numenta/NAB}},
+  note         = {Accessed 2026-11-29},
+  year         = {2026}
+}
+
+@article{wu2021flawed,
+  author  = {Wu, Renjie and Keogh, Eamonn J.},
+  title   = {Current Time Series Anomaly Detection Benchmarks are Flawed and are Creating the Illusion of Progress},
+  journal = {IEEE Transactions on Knowledge and Data Engineering},
+  year    = {2021},
+  doi     = {10.1109/TKDE.2021.3112126}
+}
+
+% ---------------------------------------------------------------- eCommerce datasets
+@inproceedings{benshimon2015recsys,
+  author    = {Ben-Shimon, David and Tsikinovsky, Alexander and Friedmann, Michael and Shapira, Bracha and Rokach, Lior and Hoerle, Johannes},
+  title     = {{RecSys} Challenge 2015 and the {YOOCHOOSE} Dataset},
+  booktitle = {Proceedings of the 9th ACM Conference on Recommender Systems (RecSys)},
+  pages     = {357--358},
+  year      = {2015},
+  doi       = {10.1145/2792838.2798723}
+}
+
+@misc{diginetica2016cikm,
+  author       = {{CIKM Cup 2016}},
+  title        = {{DIGINETICA} Personalized E-Commerce Search Challenge dataset},
+  howpublished = {\url{https://competitions.codalab.org/competitions/11161}},
+  year         = {2016},
+  note         = {Accessed 2026-11-29}
+}
+
+@misc{retailrocket2016dataset,
+  author       = {{Retailrocket}},
+  title        = {Retailrocket recommender system dataset},
+  howpublished = {\url{https://www.kaggle.com/datasets/retailrocket/ecommerce-dataset}},
+  year         = {2016},
+  note         = {Accessed 2026-11-29}
+}
+
+@misc{rees46dataset,
+  author       = {{REES46}},
+  title        = {{eCommerce} behavior data from multi category store},
+  howpublished = {\url{https://www.kaggle.com/datasets/mkechinov/ecommerce-behavior-data-from-multi-category-store}},
+  year         = {2020},
+  note         = {October 2019 to April 2020 events. Accessed 2026-11-29}
+}
+
+@misc{sigirecom2021challenge,
+  author       = {{Coveo} and Bianchi, Federico and Cassani, Giovanni},
+  title        = {{SIGIR} 2021 E-Commerce Workshop Data Challenge},
+  howpublished = {arXiv:2104.09423},
+  year         = {2021},
+  note         = {Coveo dataset}
+}
+
+@article{ludewig2018evaluation,
+  author  = {Ludewig, Malte and Jannach, Dietmar},
+  title   = {Evaluation of Session-Based Recommendation Algorithms},
+  journal = {User Modeling and User-Adapted Interaction},
+  volume  = {28},
+  number  = {4--5},
+  pages   = {331--390},
+  year    = {2018},
+  doi     = {10.1007/s11257-018-9209-6}
+}
+
+% ---------------------------------------------------------------- LLM agents
+@inproceedings{yao2023react,
+  author    = {Yao, Shunyu and Zhao, Jeffrey and Yu, Dian and Du, Nan and Shafran, Izhak and Narasimhan, Karthik and Cao, Yuan},
+  title     = {{ReAct}: Synergizing Reasoning and Acting in Language Models},
+  booktitle = {International Conference on Learning Representations (ICLR)},
+  year      = {2023},
+  note      = {arXiv:2210.03629}
+}
+
+@inproceedings{ma2023insightpilot,
+  author    = {Ma, Pingchuan and Ding, Rui and Wang, Shuai and Han, Shi and Zhang, Dongmei},
+  title     = {{InsightPilot}: An {LLM}-Empowered Automated Data Exploration System},
+  booktitle = {Proceedings of the 2023 Conference on Empirical Methods in Natural Language Processing: System Demonstrations},
+  pages     = {346--352},
+  year      = {2023}
+}
+
+@misc{tang2025dataanalyst,
+  author       = {Tang, Zirui and Wang, Weizheng and Zhou, Zihang and Jiao, Yang and Xu, Bangrui and Niu, Boyu and Zhou, Xuanhe and Li, Guoliang and He, Yeye and Zhou, Wei and Song, Yitong and Tan, Cheng and Yang, Xue and Wang, Bin and He, Conghui and Wang, Xiaoyang and Wu, Fan},
+  title        = {{LLM}/Agent-as-Data-Analyst: A Survey},
+  howpublished = {arXiv:2509.23988},
+  year         = {2025}
+}
+
+@misc{lin2025agenthallucination,
+  author       = {Lin, Xixun and Ning, Yucheng and Zhang, Jingwen and Dong, Yan and Liu, Yilong and Wu, Yongxuan and Qi, Xiaohua and Sun, Nan and Shang, Yanmin and Wang, Kun and Cao, Pengfei and Wang, Qingyue and Zou, Lixin and Chen, Xu and Zhou, Chuan and Wu, Jia and Zhang, Peng and Wen, Qingsong and Pan, Shirui and Wang, Bin and Cao, Yanan and Chen, Kai and Hu, Songlin and Guo, Li},
+  title        = {{LLM}-based Agents Suffer from Hallucinations: A Survey of Taxonomy, Methods, and Directions},
+  howpublished = {arXiv:2509.18970},
+  year         = {2025}
+}
+
+% ---------------------------------------------------------------- products and regulation
+@misc{odoo2026plausible,
+  author       = {{Odoo S.A.}},
+  title        = {Website analytics (Odoo 19.0 documentation)},
+  howpublished = {\url{https://www.odoo.com/documentation/19.0/applications/websites/website/reporting/analytics.html}},
+  note         = {Accessed 2026-11-29},
+  year         = {2026}
+}
+
+@misc{odoo2026ai,
+  author       = {{Odoo S.A.}},
+  title        = {{AI} (Odoo 19.0 documentation)},
+  howpublished = {\url{https://www.odoo.com/documentation/19.0/applications/productivity/ai.html}},
+  note         = {Accessed 2026-11-29},
+  year         = {2026}
+}
+
+@misc{google2026ga360,
+  author       = {{Google}},
+  title        = {[{GA4}] {Google Analytics 360} ({Google Analytics 4} properties)},
+  howpublished = {\url{https://support.google.com/analytics/answer/11202874}},
+  note         = {Accessed 2026-11-29},
+  year         = {2026}
+}
+
+@misc{shopify2026sidekick,
+  author       = {{Shopify}},
+  title        = {Sidekick (Shopify Help Center)},
+  howpublished = {\url{https://help.shopify.com/en/manual/ai-powered-tools/sidekick}},
+  note         = {Accessed 2026-11-29},
+  year         = {2026}
+}
+
+@misc{agentdeals2026pricing,
+  author       = {{AgentDeals}},
+  title        = {Analytics and product analytics free tier comparison 2026: {PostHog} vs {Mixpanel} vs {Amplitude} vs {Plausible}},
+  howpublished = {\url{https://agentdeals.dev/analytics-free-tier-comparison-2026}},
+  year         = {2026},
+  note         = {Third-party comparison. Accessed 2026-11-29}
+}
+
+@misc{gdpr2016,
+  author       = {{European Parliament and Council of the European Union}},
+  title        = {Regulation ({EU}) 2016/679 (General Data Protection Regulation)},
+  howpublished = {Official Journal of the European Union, L 119},
+  year         = {2016},
+  xverified    = {2026-11-29: EUR-Lex, OJ L 119, 4.5.2016; well-known primary source, checked by hand}
+}
+
+@misc{tunisia2004law63,
+  author       = {{Republic of Tunisia}},
+  title        = {Organic Law no.~2004-63 of 27 July 2004 on the protection of personal data},
+  howpublished = {Journal Officiel de la République Tunisienne},
+  year         = {2004},
+  xverified    = {2026-11-29: JORT, organic law 2004-63; well-known primary source, checked by hand}
+}

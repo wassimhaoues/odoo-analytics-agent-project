@@ -1,0 +1,413 @@
+% Chapter 1: state of the art and technology study (teacher's outline, three parts).
+% Sources: references.bib. Product facts and prices are as published on the cited pages at the
+% access date; they change often and are indicative only.
+
+\section*{Introduction}
+\addcontentsline{toc}{section}{Introduction}
+
+CommercePulse turns an Odoo eCommerce store into a small data platform: the store records
+what visitors do (with their consent), a streaming pipeline computes indicators and detects
+anomalies in near real time, and an AI analyst explains these anomalies from evidence and
+proposes follow-up actions that a human approves. Before designing it, this chapter studies
+three things: the solutions already available on the market (Section~\ref{sec:market}), the
+research work on the underlying problems (Section~\ref{sec:research}), and the technologies
+that can implement each layer (Section~\ref{sec:technologies}). The chapter ends with the
+technology choices of the project and their justification.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Study of existing market solutions}
+\label{sec:market}
+
+\subsection{Commercial and open-source solutions}
+\label{subsec:market_solutions}
+
+The market splits into four families.
+
+\paragraph{Web analytics platforms.} \emph{Google Analytics~4} (GA4) is the most common free
+web analytics service; its paid tier, \emph{Google Analytics~360}, adds higher limits, longer
+data retention and service levels for large accounts \cite{google2026ga360}. \emph{Matomo} and
+\emph{Plausible} are open-source alternatives that can be self-hosted, which keeps visitor data
+on the merchant's own server; both also sell a hosted cloud offer
+\cite{agentdeals2026pricing}.
+
+\paragraph{Product analytics platforms.} \emph{Mixpanel} and \emph{Amplitude} (commercial) and
+\emph{PostHog} (open source, self-hostable or cloud) model user behaviour as a stream of named
+events with properties, and offer funnels, retention and cohort analysis. Their pricing is
+usage-based, with a free tier capped by the number of events per month
+\cite{agentdeals2026pricing}.
+
+\paragraph{Analytics built into the commerce platform.} Odoo itself stores website visitors and
+page views (\texttt{website.visitor}) and its sales and inventory reports. Recent versions
+(17 and later) integrate a \emph{Plausible} dashboard under \emph{Website $\triangleright$ Reporting
+$\triangleright$ Analytics}: free and preconfigured on Odoo Online, while on-premise databases
+must link their own Plausible account \cite{odoo2026plausible}.
+
+\paragraph{AI assistants for merchants.} \emph{Shopify Sidekick} is an assistant inside the
+Shopify admin that answers questions on the store's data, surfaces recommendations and can
+perform tasks, within the permissions of the staff member who uses it
+\cite{shopify2026sidekick}. Odoo~19 introduced an \emph{AI} application with agents that
+understand natural language, use Odoo tools and can act in the database, for example by
+scheduling a meeting \cite{odoo2026ai}. \todo{check in which Odoo editions the AI app is available}
+
+\subsection{Comparative analysis of features}
+\label{subsec:market_features}
+
+Table~\ref{tab:market_features} compares these solutions on the features CommercePulse needs.
+
+\begin{table}[ht]
+\centering
+\small
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{4.2cm}*{7}{>{\centering\arraybackslash}X}@{}}
+\toprule
+\textbf{Feature} & \textbf{GA4} & \textbf{Mato\-mo} & \textbf{Plau\-sible} & \textbf{Mix\-panel / Ampli\-tude} & \textbf{Post\-Hog} & \textbf{Odoo built-in} & \textbf{Shopify Side\-kick} \\
+\midrule
+Page and click tracking            & yes & yes & pages & yes & yes & pages & n/a \\
+Custom business events             & yes & yes & goals & yes & yes & limited & n/a \\
+Self-hosting possible              & no  & yes & yes & no  & yes & yes & no \\
+Linked to ERP records (orders, stock) & no & no & no & no & no & yes & yes (Shopify only) \\
+Server-confirmed orders            & via API & via API & no & via API & via API & yes & yes \\
+Real-time anomaly alerts with evidence & limited & limited & no & limited & limited & no & no \\
+Natural-language analysis          & limited & no & no & limited & limited & AI app (19+) & yes \\
+Can act in the platform            & no & no & no & no & no & AI app (19+) & yes \\
+\bottomrule
+\end{tabularx}
+\caption{Feature comparison of existing solutions (``limited'': available only in part or in
+higher plans; based on the cited vendor documentation)}
+\label{tab:market_features}
+\end{table}
+
+\subsection{Advantages, limits and costs}
+\label{subsec:market_costs}
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Solution} & \textbf{Advantages} & \textbf{Limits} & \textbf{Indicative cost} \\
+\midrule
+GA4 / GA4~360 & Free, mature, rich reports & Data leaves the merchant; consent and transfer issues; no ERP context & Standard free; 360 on contract \cite{google2026ga360} \\
+Matomo & Open source, self-hosted, full data ownership & Web-centric; no ERP context; server to operate & Self-hosted free; paid cloud \cite{agentdeals2026pricing} \\
+Plausible & Light, privacy-friendly, integrated in Odoo & Page views and goals only; no event detail & Self-hosted free; cloud from about \$9/month \cite{agentdeals2026pricing} \\
+Mixpanel / Amplitude & Strong funnels, cohorts and dashboards & Closed SaaS; cost grows with event volume & Free tier with monthly event cap, then usage-based \cite{agentdeals2026pricing} \\
+PostHog & Open source, events, funnels, self-hostable & Heavy to self-host; no ERP context & Cloud free up to 1M events/month, then usage-based \cite{agentdeals2026pricing} \\
+Odoo built-in & Same database as orders and stock & Basic web analytics; no streaming, no anomaly detection & Included \\
+Shopify Sidekick & Direct access to store data, can act & Only for Shopify stores; closed & Part of the Shopify platform \\
+\bottomrule
+\end{tabularx}
+\caption{Advantages, limits and indicative costs (prices as published at the access date of
+the sources; they change often)}
+\label{tab:market_costs}
+\end{table}
+
+\subsection{Needs not covered}
+\label{subsec:market_gaps}
+
+The study shows five needs that no single solution covers for a small merchant running Odoo
+Community:
+\begin{enumerate}
+  \item \textbf{Behaviour and business truth together.} Web and product analytics tools see
+  clicks but not the order that the back office confirmed, the stock level or the delivery
+  problem; the ERP sees orders but not the visit that led to them.
+  \item \textbf{Anomalies with evidence.} Dashboards show curves; the merchant still has to
+  notice that the checkout error rate doubled in the last five minutes, and on how many
+  checkouts that is based.
+  \item \textbf{Explanations grounded in data, with human control.} Merchant AI assistants
+  are tied to one platform (Shopify) or to the commercial edition of the ERP, and an
+  assistant that acts on stock or prices needs explicit approval and an audit trail.
+  \item \textbf{Consent and data ownership.} A store in Tunisia must respect the national
+  personal data law \cite{tunisia2004law63}, and the \gls{gdpr} \cite{gdpr2016} when it serves
+  European visitors. Self-hosted, first-party collection with consent checked on the server is
+  simpler to justify than sending raw visitor data to a third party.
+  \item \textbf{Zero licence cost and availability.} The store must keep selling when the
+  analytics side is down, and every component must be free to run.
+\end{enumerate}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{State of the art of research work}
+\label{sec:research}
+
+\subsection{Bibliographic search}
+\label{subsec:research_method}
+
+We searched arXiv, the ACM Digital Library, IEEE Xplore and the ACL Anthology for work
+published mainly between 2015 and 2026, with the keywords \emph{stream processing},
+\emph{event-time windows}, \emph{anomaly detection in time series}, \emph{clickstream},
+\emph{session-based eCommerce dataset}, \emph{LLM agents for data analysis} and
+\emph{hallucination in tool-using agents}. We kept the founding papers of the systems we
+compare (Kafka, Spark, Flink, HDFS), recent surveys, and the papers that define the datasets
+and evaluation protocols in use.
+
+\subsection{Approaches, models and methods}
+\label{subsec:research_approaches}
+
+\paragraph{Stream processing architectures.} The \emph{Lambda} architecture combines a batch
+layer for exact results with a speed layer for low-latency approximations
+\cite{marz2015bigdata}; the \emph{Kappa} architecture argues that a replayable log processed
+by a single streaming engine is enough \cite{kreps2014lambda}. Kafka provides such a log:
+partitioned, persistent and replayable \cite{kreps2011kafka}. The Dataflow model
+\cite{akidau2015dataflow} introduced the separation of event time and processing time and the
+\emph{watermark}, which decides when a window is complete despite late events; Spark
+Structured Streaming \cite{armbrust2018structured} and Apache Flink \cite{carbone2015flink}
+both implement event-time windows and watermarks, Spark on top of its unified batch engine
+\cite{zaharia2016spark}. HDFS stores large immutable files across nodes and is the classic
+storage layer for history \cite{shvachko2010hdfs}.
+
+\paragraph{Anomaly detection on business metrics.} Anomaly detection is a broad field
+\cite{chandola2009anomaly}. For operational time series, Twitter's production work removes the
+trend and seasonality and then uses robust statistics (median and \gls{mad}) so that
+seasonal spikes are not reported as anomalies \cite{hochenbaum2017automatic}. Numenta's
+\gls{nab} proposed an online, unsupervised setting with a score that rewards early detection
+and penalises false positives \cite{lavin2015nab}, and an HTM-based detector for it
+\cite{ahmad2017unsupervised}. Simpler rules, which compare a window with a baseline of
+comparable windows, are less powerful but fully explainable: the alert can carry the
+measured value, the reference and the threshold. CommercePulse uses this kind of rule.
+
+\paragraph{LLM agents for data analysis.} ReAct showed that a language model can interleave
+reasoning with calls to external tools, grounding its answer in what the tools return
+\cite{yao2023react}. InsightPilot couples an \gls{llm} with an insight engine that executes
+analysis actions over data, instead of letting the model compute statistics itself
+\cite{ma2023insightpilot}. A 2025 survey describes the evolution of LLM-based data analysts
+along data modality, analysis functionality and tool integration
+\cite{tang2025dataanalyst}, and another catalogues the hallucinations of agents, including
+errors in tool selection and in tool results \cite{lin2025agenthallucination}.
+
+\subsection{Datasets and experimental protocols}
+\label{subsec:research_datasets}
+
+Table~\ref{tab:datasets} lists the public eCommerce clickstream datasets used in the
+literature. None of them is labelled for anomalies.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{4.5cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Dataset} & \textbf{Content} & \textbf{Typical use} \\
+\midrule
+YOOCHOOSE (RecSys Challenge 2015) & Six months of clicks and buys of a webshop \cite{benshimon2015recsys} & Purchase prediction, session-based recommendation \\
+DIGINETICA (CIKM Cup 2016) & Search and browsing logs, products, transactions \cite{diginetica2016cikm} & Session-based recommendation, search \\
+Retailrocket & Views, add-to-cart and transactions over several months \cite{retailrocket2016dataset} & Recommendation \\
+REES46 & View, cart and purchase events, October 2019 to April 2020 \cite{rees46dataset} & Behaviour analysis, recommendation \\
+Coveo (SIGIR eCom 2021) & Fine-grained browsing events (detail, add, purchase) \cite{sigirecom2021challenge} & Session-based recommendation, cart-abandonment prediction \\
+\bottomrule
+\end{tabularx}
+\caption{Public eCommerce clickstream datasets}
+\label{tab:datasets}
+\end{table}
+
+For anomaly detection, NAB provides 58 labelled time series with a scoring protocol based on
+detection windows \cite{lavin2015nab, numenta2026nab}; the Yahoo Webscope~S5 set is also widely
+used, and Wu and Keogh propose the UCR archive to replace flawed benchmarks
+\cite{wu2021flawed}. Session-based recommendation usually holds out the last day or the last
+week of sessions as test data \cite{ludewig2018evaluation}. For stream processors, Karimov
+et al.\ define sustainable throughput and event-time latency and separate the system under
+test from the data generator \cite{karimov2018benchmarking}. In practice, eCommerce anomaly
+detectors are evaluated by \emph{injecting} known anomalies into realistic traffic and checking
+that they are found, which is also the protocol of this project (spec test T4 and BD-02).
+
+\subsection{Comparison of results with relevant metrics}
+\label{subsec:research_metrics}
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Problem} & \textbf{Metrics} & \textbf{Reported results} \\
+\midrule
+Message brokers & Throughput (MB/s), end-to-end latency percentiles & Vendor benchmark: peak 605~MB/s for Kafka, 305~MB/s for Pulsar, 38~MB/s for mirrored RabbitMQ; p99 latency 5~ms (Kafka) and 25~ms (Pulsar) at 200~MB/s \cite{confluent2020benchmark} \\
+Stream processors & Sustainable throughput, event-time latency & Storm, Spark and Flink each have use cases where they lead; no single winner \cite{karimov2018benchmarking} \\
+Streaming anomaly detection & NAB score (timeliness, false positives), precision, recall, F1 & HTM detector 70.1 on the NAB standard profile \cite{numenta2026nab}; Twitter reports precision, recall and F-measure on production data with injected anomalies \cite{hochenbaum2017automatic} \\
+Session-based recommendation & Recall@20, MRR@20 & Simple nearest-neighbour methods are often competitive with neural models \cite{ludewig2018evaluation} \\
+LLM data analysts & Task accuracy on benchmarks, user studies & Mostly user and case studies; no common benchmark for business analysis \cite{ma2023insightpilot, tang2025dataanalyst} \\
+\bottomrule
+\end{tabularx}
+\caption{Metrics and reported results by problem (figures as published by the cited authors)}
+\label{tab:research_metrics}
+\end{table}
+
+These results are not directly comparable with each other: they come from different hardware,
+versions and data, and the broker figures come from a vendor. They mainly show which metrics
+matter for each layer. Chapter~\todo{results chapter} reports the same metrics measured on
+CommercePulse (throughput, lag, detection of injected anomalies).
+
+\subsection{Limits of existing research and paths for improvement}
+\label{subsec:research_limits}
+
+\begin{itemize}
+  \item \textbf{Benchmarks.} Wu and Keogh show that common anomaly benchmarks are often
+  trivial, mislabelled or unrealistically dense, so part of the reported progress may be
+  illusory \cite{wu2021flawed}. Injected, documented anomalies on realistic traffic are more
+  honest for our use.
+  \item \textbf{No labels in clickstream data.} Public eCommerce datasets support
+  recommendation, not anomaly detection (Table~\ref{tab:datasets}); the anomalies of a store
+  (checkout failures, demand peaks, empty searches) are not annotated.
+  \item \textbf{Privacy and consent are rarely part of the design.} The datasets are
+  anonymised after the fact; the research systems seldom check consent at collection time.
+  \item \textbf{Event ratios are not conversion rates.} Ratios of raw event counts are easy
+  to compute in a stream but are not session conversion rates, which need a session-level
+  (batch) computation.
+  \item \textbf{LLM agents hallucinate, also with tools.} Agents can pick the wrong tool or
+  misread its output \cite{lin2025agenthallucination}. Grounding every claim in tool results,
+  showing the evidence, and requiring human approval before any action are the main
+  mitigations.
+\end{itemize}
+
+CommercePulse follows these paths: consent checked on the server at collection time,
+anomaly rules that store their evidence (measured value, baseline, threshold, sample size),
+a streaming layer with event-time windows and a batch layer for session-level metrics, and an
+AI analyst that may only cite tool results and only proposes actions.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Comparative study of technologies}
+\label{sec:technologies}
+
+\subsection{Suitable architectures and technologies}
+\label{subsec:tech_architectures}
+
+The needs of Section~\ref{subsec:market_gaps} lead to four layers: (1) an eCommerce platform
+with an \gls{erp} that captures events, (2) a durable event log, (3) a stream and batch
+processing engine with storage for history, and (4) a serving layer read by dashboards and by
+the AI analyst. Two architectural patterns fit. A \emph{Kappa-style} pipeline
+\cite{kreps2014lambda}, where a replayable log feeds one streaming engine, plus a daily batch
+job for the session-level metrics that a stream cannot compute exactly. A \emph{transactional
+outbox} \cite{richardson2018outbox} between the store and the log: the store writes each
+event in its own database in the same transaction as the business change, and a separate
+process delivers it, so that an outage of the pipeline never blocks a sale.
+
+\subsection{Evaluation criteria}
+\label{subsec:tech_criteria}
+
+Each candidate is rated on six criteria: \textbf{performance} (throughput, latency),
+\textbf{scalability} (from one laptop to a cluster), \textbf{security} (authentication,
+isolation, data control), \textbf{integration} (with Odoo, Python and the rest of the stack),
+\textbf{maintenance} (maturity, community, operational effort) and \textbf{cost} (licence and
+hardware). Ratings are qualitative (++ very good, + good, $\pm$ average, -- weak) and based on
+the cited work and on the documentation of each project.
+
+\subsection{Comparison of platforms, frameworks, databases and tools}
+\label{subsec:tech_comparison}
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}l*{6}{>{\centering\arraybackslash}X}@{}}
+\toprule
+\textbf{Platform} & \textbf{Perf.} & \textbf{Scal.} & \textbf{Security} & \textbf{Integr.} & \textbf{Maint.} & \textbf{Cost} \\
+\midrule
+Odoo Community & + & + & + & ++ (ERP + shop in one) & + & ++ (free, LGPL) \\
+WooCommerce & + & $\pm$ & $\pm$ & $\pm$ (shop only) & $\pm$ (plugins) & + \\
+PrestaShop & + & + & + & $\pm$ (shop only) & + & + \\
+Magento Open Source & + & ++ & + & $\pm$ & -- (complex) & + \\
+\bottomrule
+\end{tabularx}
+\caption{eCommerce platforms}
+\label{tab:tech_platforms}
+\end{table}
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}l*{6}{>{\centering\arraybackslash}X}@{}}
+\toprule
+\textbf{Event log / broker} & \textbf{Perf.} & \textbf{Scal.} & \textbf{Security} & \textbf{Integr.} & \textbf{Maint.} & \textbf{Cost} \\
+\midrule
+Apache Kafka & ++ & ++ & + & ++ (Spark, Flink connectors) & + (KRaft, no ZooKeeper) & ++ \\
+Apache Pulsar & + & ++ & + & + & $\pm$ (more components) & ++ \\
+RabbitMQ & $\pm$ (high load) & + & + & + & ++ & ++ \\
+Redpanda & + (vendor claims) & + & + & ++ (Kafka API) & + & + (source-available) \\
+\bottomrule
+\end{tabularx}
+\caption[Event logs and message brokers]{Event logs and message brokers (performance from \cite{confluent2020benchmark}, a vendor benchmark)}
+\label{tab:tech_brokers}
+\end{table}
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}l*{6}{>{\centering\arraybackslash}X}@{}}
+\toprule
+\textbf{Processing engine} & \textbf{Perf.} & \textbf{Scal.} & \textbf{Security} & \textbf{Integr.} & \textbf{Maint.} & \textbf{Cost} \\
+\midrule
+Spark Structured Streaming & + (micro-batch) & ++ & + & ++ (PySpark, batch + stream, Parquet) & ++ & ++ \\
+Apache Flink & ++ (record at a time) & ++ & + & + (Python API less complete) & + & ++ \\
+Kafka Streams & + & + & + & $\pm$ (Java library, no batch) & + & ++ \\
+\bottomrule
+\end{tabularx}
+\caption[Stream processing engines]{Stream processing engines \cite{armbrust2018structured, carbone2015flink, karimov2018benchmarking}}
+\label{tab:tech_engines}
+\end{table}
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}l*{6}{>{\centering\arraybackslash}X}@{}}
+\toprule
+\textbf{Storage / serving} & \textbf{Perf.} & \textbf{Scal.} & \textbf{Security} & \textbf{Integr.} & \textbf{Maint.} & \textbf{Cost} \\
+\midrule
+HDFS (history, Parquet) & + & ++ & + & ++ (Spark native) & $\pm$ (NameNode, DataNodes) & ++ \\
+S3-compatible object store & + & ++ & + & + & + & + \\
+PostgreSQL (serving tables) & + & + & ++ (roles, views) & ++ (same engine as Odoo) & ++ & ++ \\
+ClickHouse & ++ (analytics) & ++ & + & + & $\pm$ & ++ \\
+\bottomrule
+\end{tabularx}
+\caption{History storage and serving databases}
+\label{tab:tech_storage}
+\end{table}
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Tool} & \textbf{Alternatives considered} & \textbf{Reason for the choice} \\
+\midrule
+FastAPI (bridge and API) & Flask, Django REST & Typed request validation and OpenAPI documentation with little code; asynchronous I/O for the Kafka producer \\
+Static page + optional Grafana (viewer) & Apache Superset, Streamlit & No extra service by default; Grafana only when wanted, provisioned from files \\
+Docker Compose (deployment) & Kubernetes & One command on a laptop, pinned images, enough for a single-node study setup \\
+\bottomrule
+\end{tabularx}
+\caption{Supporting tools}
+\label{tab:tech_tools}
+\end{table}
+
+\subsection{Justification of the technology choices}
+\label{subsec:tech_choices}
+
+\begin{itemize}
+  \item \textbf{Odoo~20 Community} is both the online shop and the \gls{erp}: orders, stock
+  and customers live in the same database as the events, which is the first uncovered need
+  (Section~\ref{subsec:market_gaps}). It is free and runs on premise.
+  \item \textbf{Apache Kafka} gives the replayable log of the Kappa pattern, with the best
+  throughput and latency profile in the available benchmark \cite{confluent2020benchmark}
+  and native connectors for Spark; the KRaft mode removes ZooKeeper and fits one machine.
+  \item \textbf{Spark Structured Streaming (PySpark)} implements event-time windows,
+  watermarks and deduplication \cite{armbrust2018structured}, and the same engine runs the
+  daily batch job on the stored history; Python matches the rest of the project. Flink has
+  lower latency \cite{carbone2015flink}, but five-minute windows do not need it.
+  \item \textbf{HDFS} stores the cleaned history as date-partitioned Parquet files that Spark
+  reads natively \cite{shvachko2010hdfs}; it is the reference storage of the course.
+  \item \textbf{PostgreSQL} serves the windowed indicators and alerts through read-only views
+  and roles, with the same engine the team already operates for Odoo.
+  \item \textbf{A transactional outbox in Odoo} \cite{richardson2018outbox}, delivered over
+  HTTP to a small bridge that produces to Kafka, keeps checkout independent of the pipeline.
+  \item The \textbf{AI analyst} only calls validated tools on Odoo data and on the stored
+  indicators, cites them, and proposes actions for approval, following the mitigations of
+  Section~\ref{subsec:research_limits}. \todo{LLM provider and model: decided in the
+  vela\_ai\_agent plan}
+\end{itemize}
+
+All components are open source and free; the whole stack runs with Docker Compose on one
+laptop, which also keeps visitor data on the merchant's own machine.
+
+\section*{Conclusion}
+\addcontentsline{toc}{section}{Conclusion}
+
+Existing tools cover web analytics, product analytics or merchant AI assistants, but none
+links consented behaviour, back-office truth, explainable real-time alerts and a supervised AI
+analyst for an Odoo Community store at no licence cost. Research provides the building blocks
+(replayable logs, event-time windows, robust detection rules, tool-using agents) and warns
+about weak benchmarks and hallucinating agents. The next chapter specifies the requirements of
+CommercePulse and its architecture built on Odoo, Kafka, Spark, HDFS and PostgreSQL.

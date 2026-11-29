@@ -1,0 +1,40 @@
+name: Report
+
+# Builds the academic report PDF, only when the report or its build script changes.
+on:
+  pull_request:
+    paths: ["report/**", "scripts/report.sh", "scripts/report/**", ".github/workflows/report.yml"]
+  push:
+    branches: [main]
+    paths: ["report/**", "scripts/report.sh", "scripts/report/**", ".github/workflows/report.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: report-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  pdf:
+    name: Build report PDF
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Every cited key exists (offline)
+        run: python3 scripts/report/check_refs.py --offline
+      - name: Every number is backed by a citation or the evidence log
+        run: python3 scripts/report/claim_audit.py
+      - name: Build (TeX Live TL2025 in Docker)
+        run: ./scripts/report.sh
+      - name: No undefined references or citations
+        run: |
+          if grep -nE "undefined (references|citations)|Citation .* undefined|Reference .* undefined" report/build/rapport.log; then
+            exit 1
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rapport-pdf
+          path: report/build/rapport.pdf
