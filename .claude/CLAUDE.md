@@ -31,8 +31,10 @@ addons/              our Odoo addons, mounted at /mnt/extra-addons
 pipeline/            Kafka / Spark / Hadoop (step 3)
 .github/workflows/   ci.yml: lint · secret scan · store built from scratch + browser checks
 scripts/             setup.sh (bootstrap) · update.sh (after pull) · drift.sh (DB vs git) · ci/
-                     backup.sh · restore.sh · screenshot.sh · analytics_demo.sh · catalog/ (image + validation tools)
+                     backup.sh · restore.sh · screenshot.sh · analytics_demo.sh · report.sh · report/ · catalog/
 docs/                adr/, specs/, plans/
+report/              academic report (LaTeX, ITBS template): rapport.tex, chapters/, references.bib,
+                     evidence.md. Build: scripts/report.sh. Skill: academic-report
 .claude/             this config
 ```
 
@@ -78,6 +80,7 @@ Always check the real v20 source before assuming an API — v20 differs from v17
 | `motion-design` | Lenis + GSAP ScrollTrigger inside Odoo, reduced-motion, perf budget |
 | `ponytail` / `ponytail-review` (vendored) | Minimal-code discipline and review for **code** |
 | `adr` | Record an architecture decision |
+| `academic-report` | Write the report in `report/`: verified citations, evidence-backed numbers, PDF build |
 
 **Ponytail scope:** "smallest change" applies to *code* (Python, XML, JS logic, scripts).
 It never applies to design ambition: visual polish, motion and UX states are requirements,

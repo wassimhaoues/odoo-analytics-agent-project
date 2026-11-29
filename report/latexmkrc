@@ -1,0 +1,14 @@
+# latexmk config for the report (used by scripts/report.sh)
+$pdf_mode = 1;
+$out_dir = 'build';
+$bibtex_use = 2;
+@default_files = ('rapport.tex');
+# glossaries (acronyms)
+add_cus_dep('acn', 'acr', 0, 'makeglossaries');
+add_cus_dep('glo', 'gls', 0, 'makeglossaries');
+$clean_ext .= ' acr acn alg glo gls glg ist';
+sub makeglossaries {
+    my ($base_name, $path) = fileparse($_[0]);
+    my @args = ('-d', $path, $base_name);
+    return system('makeglossaries', @args);
+}

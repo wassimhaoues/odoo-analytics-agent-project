@@ -63,8 +63,9 @@ addons/
   vela_tech_catalog/   demo catalog (JSON + loader + real CC-licensed images)
   vela_analytics/      consent-aware event tracking (vela.events.v1), outbox, metrics, alerts
 pipeline/            Kafka / Spark / Hadoop (step 3)
-scripts/             setup · update · drift · backup · restore · screenshot · analytics_demo · catalog/
+scripts/             setup · update · drift · backup · restore · screenshot · analytics_demo · report.sh · report/ · catalog/
 docs/                adr/ (decisions), specs/ (requirements), plans/ (implementation plans)
+report/              academic report (LaTeX, ITBS template): build with ./scripts/report.sh → report/build/rapport.pdf
 .claude/             shared Claude Code config: rules, skills, agents, hooks
 ```
 
@@ -77,6 +78,11 @@ Every pull request and push to `main` runs `.github/workflows/ci.yml`:
 | Lint & static checks | ruff, XML/JSON/Python syntax, addon manifests, `vela_setup` depends on every addon, shellcheck, guard-hook tests, catalog validation, image credits up to date, workflow lint, compose validity |
 | Secret scan | gitleaks over the full git history |
 | Build store from scratch | `setup.sh` on a clean runner → `update.sh` (idempotent) → `drift.sh` → smoke test → `page_check.mjs --strict` on 6 pages × 3 widths × light/dark. Screenshots and Odoo log uploaded as artifacts |
+
+`.github/workflows/report.yml` runs only when `report/` or its scripts change: every `\cite` key
+exists, every number is backed by a citation or `report/evidence.md`, the PDF builds (TeX Live
+in Docker) with no undefined references, and the PDF is uploaded as the `rapport-pdf` artifact.
+Before a chapter is done, also run the online reference check: `python3 scripts/report/check_refs.py`.
 
 Merge only when CI is green. Run the same checks locally with the commands in
 `.claude/rules/testing.md`.
