@@ -96,8 +96,9 @@ Content-Type: application/json
 
 - One result per event. `accepted` and `duplicate` → Odoo marks the row sent; `rejected` →
   dead (visible in *CommercePulse ▸ Tracking ▸ Outbox*, Retry button). A missing result → retry.
-- Delivery is **at least once**: the same `event_id` can arrive twice. The bridge answers
-  `duplicate` when it knows the id; Spark deduplicates on `event_id` anyway.
+- Delivery is **at least once**: the same `event_id` can arrive twice. `duplicate` is an
+  allowed answer (Odoo treats it like `accepted`) but **not used by our gateway**: the gateway
+  is stateless (plan 0002 P7) and Spark is the single place that deduplicates on `event_id`.
 - Kafka record key = `session`, or `event_id` when there is no session (order without consent);
   `event_id` also as a header. The bridge must not add, drop or rename envelope fields.
 - Envelope extras the bridge must accept: `origin`, `variant`, `field` (browser form field on

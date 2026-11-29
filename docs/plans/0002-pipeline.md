@@ -1,6 +1,6 @@
 # Plan 0002: the big-data pipeline (Kafka → Spark → HDFS)
 
-- Status: draft (decisions agreed 2026-11-26, to approve before phase A)
+- Status: draft rev. 2 (decisions agreed 2026-11-26; Wassim's review of 2026-11-29 addressed, §16)
 - Spec: [docs/specs/02-big-data.md](../specs/02-big-data.md) (BD-01…06),
   [03-combined-architecture.md](../specs/03-combined-architecture.md) (snapshot API, fallback, IN-01…04)
 - Contracts: [.claude/rules/tracking-contract.md](../../.claude/rules/tracking-contract.md)
@@ -28,63 +28,94 @@ generator ──direct───────────────────�
                           │  └─ pusher loop ──POST /vela/analytics/pipeline──► Odoo (source=pipeline)
 ```
 
-## 2. Decisions (agreed 2026-11-26)
+## 2. Decisions (agreed 2026-11-26, revised 2026-11-29)
 
 | # | Decision |
 |---|---|
 | P1 | Built here, phase by phase, one branch + PR to `main` per phase; Wassim reviews. |
 | P2 | Official Apache images: `apache/kafka` (KRaft, no ZooKeeper), `apache/spark`, `apache/hadoop`. Versions §3. |
 | P3 | Spark jobs in **PySpark**. |
-| P4 | Results reach Odoo by **push** (changed 2026-11-26, was pull): a **pusher loop in the gateway** sends new/changed rows of the analytics Postgres to a **`vela_analytics` controller** `POST /vela/analytics/pipeline` (Bearer `VELA_PIPELINE_TOKEN`), which validates and upserts `vela.analytics.metric` / `.alert` with `source=pipeline`. Cursor + backoff like Odoo's outbox: Odoo down never slows the Spark stream. The read-only **snapshot API stays** (viewer, spec 03, checks without Odoo); Odoo no longer calls it. |
-| P5 | Invalid events → **quarantine Parquet** on HDFS with the raw JSON and a reason; never counted. |
-| P6 | **10-minute watermark** on event time: live windows and `event_id` dedup within it. Later events still reach clean Parquet and are counted by the daily batch job. |
-| P7 | **Stateless bridge**: validates and produces (idempotent producer, `acks=all`), answers `accepted` / `rejected`, never `duplicate`. Spark is the single dedup point. |
+| P4 | Results reach Odoo by **push** (changed 2026-11-26, was pull): a **pusher loop in the gateway** sends new/changed rows of the analytics Postgres to a **`vela_analytics` controller** `POST /vela/analytics/pipeline` (Bearer `VELA_PIPELINE_TOKEN`), which validates and upserts `vela.analytics.metric` / `.alert` with `source=pipeline`. Cursor (`change_seq`, §6) + backoff like Odoo's outbox: Odoo down never slows the Spark stream. The read-only **snapshot API stays** (viewer, spec 03, checks without Odoo); Odoo no longer calls it. This deviates from spec 03 §1 ("API snapshot pull"); ADR 0011 records why. |
+| P5 | Invalid events → **quarantine Parquet** on HDFS with the raw JSON and a reason; never counted. Envelopes with `v` ≠ 1 → quarantine, reason `unsupported_version`. |
+| P6 | **10-minute watermark** on event time: live windows and `event_id` dedup within it. **Late-data policy** (spec 02 §7): past the watermark, live 5-minute metrics and alerts don't change; the event is still stored in clean Parquet and the **daily aggregates are corrected** (dirty dates, §8). |
+| P7 | **Stateless bridge**: validates and produces (idempotent producer, `acks=all`), answers `accepted` / `rejected`, never `duplicate`. Spark is the single dedup point. The contract keeps `duplicate` as allowed-but-unused (tracking-contract.md, updated in this PR). |
 | P8 | Serving tables in an **own Postgres 17 container** (`analytics-db`), not Odoo's database. |
 | P9 | Bridge, snapshot API and Odoo pusher in **one FastAPI service** (`gateway`), a separate token for each direction. |
 | P10 | Viewer: a **static page served by the gateway** (`GET /`). **Grafana optional** (compose profile `grafana`), reading the same SQL views as the API through a read-only DB user, provisioning (datasource + dashboards) in git. |
-| P11 | Generator: Python CLI producing **directly to Kafka**, `--via-bridge` to use the HTTP path like Odoo. |
-| P12 | Stack runs **on demand** (`scripts/pipeline.sh up/down`), memory limit on every container. Odoo stays in `local` mode by default; its outbox queues safely while the pipeline is off. |
-| P13 | Alert rules: **own copy** in `pipeline/` + a **parity test** (shared golden fixture, both suites assert the same expected metrics and alerts). |
+| P11 | Generator: Python CLI producing **directly to Kafka**, `--via-bridge` to use the HTTP path like Odoo. Its SKU catalog is **generated** from `addons/vela_tech_catalog/data/catalog/*.json`, never hand-copied. |
+| P12 | Stack runs **on demand** (`scripts/pipeline.sh up <profile>`, §3), memory limit on every container. Odoo stays in `local` mode by default. **What happens to Odoo's events meanwhile** is §9.1: in local mode they are *not* queued for the pipeline; a **requeue** action replays history once the pipeline is up. |
+| P13 | Parity, two shared golden fixtures run by **both** the Odoo tests and pytest: **rules** (`fixtures/parity/events.jsonl` → `expected.json`: metrics and alerts) and **validation** (`fixtures/parity/envelopes.jsonl`: valid and invalid envelopes, each with its expected rejection reason). |
 | P14 | CI: ruff + pytest with a local SparkSession on every PR, plus a **small smoke job** (Kafka + gateway + Spark + analytics-db, local files instead of HDFS, one event end to end). |
 | P15 | Retention: Kafka **7 days**; clean + quarantine Parquet and 5-minute serving tables **90 days**; daily aggregates **1 year** (small, no personal data). Cleanup in the daily job. |
-| P16 | Daily batch job: `scripts/pipeline.sh batch [date]` on demand + a small **scheduler** container while the stack is up. **Idempotent per date** (overwrites that date's partition/rows); on start the scheduler **catches up missed days**. No Airflow. |
-| P17 | Odoo reads **pipeline if fresh** (latest window ≤ 15 min old), else local, and says "pipeline stale" (IN-04). The local cron always keeps running. One helper decides. |
-| P18 | Odoo switch: `VELA_DELIVERY_MODE=bridge` turns on **both** directions (events out, results in; the controller answers 404 otherwise). `.env` gains `VELA_PIPELINE_TOKEN`; `pipeline/.env` gains `ODOO_URL` (default `http://odoo:8069`) and the same token; `setup.sh` generates matching tokens in both files. |
+| P16 | Daily batch job: `scripts/pipeline.sh batch [date]` on demand + a small **scheduler** container while the stack is up. **Idempotent per date** (overwrites that date's partition/rows). The scheduler reruns every **dirty date** (dates that received events since their last run, incl. late ones) plus missed days. No Airflow. |
+| P17 | Odoo reads **pipeline if fresh**, else local, and says "pipeline stale" (IN-04). Fresh = the pipeline's **heartbeat** (last Spark progress, sent with every push) ≤ 15 min old, so an idle store at night is not "stale". One helper `_snapshot` decides **for metrics and alerts together**, so a spike never shows as two alerts. The local cron always keeps running. |
+| P18 | Odoo switch: `VELA_DELIVERY_MODE=bridge` turns on **both** directions (events out, results in; the controller answers 404 otherwise). Shared tokens are synced into **existing** `.env` files by `pipeline.sh up` (§10), not only on fresh setup. |
 | P19 | Four phases (§14). |
+| P20 | Contract gains a **`source:<source>` segment** on `events.<event>` (spec 02 §4: counts by device, source, event type, product), in Odoo local metrics and Spark alike (phase C). |
 
-## 3. Stack and memory budget
+## 3. Stack, profiles and memory budget
 
 `pipeline/docker-compose.yml`, project name `vela-pipeline`, joins the external network
-`odoo-analytics-agent-project_default` so Odoo reaches `http://gateway:8000`. Images pinned by
-version and digest (same rule as Odoo); our own images built from `pipeline/<svc>/Dockerfile`.
+**`vela_net`**. The root `docker-compose.yml` declares that network with a fixed `name: vela_net`
+(phase A), because Compose otherwise names the default network after the clone folder
+(`odoo-analytics-agent-project_default` here, `odoo-study_default` for Wassim). Applying it
+recreates the Odoo containers once (`docker compose up -d`); volumes and data are kept. Odoo
+reaches `http://gateway:8000`; `.env.example` `VELA_BRIDGE_URL` changes from
+`http://bridge:8000` to `http://gateway:8000` (Odoo appends `/v1/events`). Images
+pinned by version and digest (same rule as Odoo); our own images built from
+`pipeline/<svc>/Dockerfile`.
 
 | Service | Image | Mem limit | Host port (127.0.0.1 only) |
 |---|---|---|---|
 | `kafka` | `apache/kafka:4.3.2` (KRaft, 1 broker+controller, heap 512 MB) | 1 GB | none |
-| `namenode` / `datanode` | `apache/hadoop:3.4.3`, replication 1 | 768 MB each | 9870 (NameNode UI) |
-| `spark-master` / `spark-worker` | `apache/spark:4.3.0-java21-python3` (1 worker, 2 cores, 1.5 GB executor) | 512 MB / 2 GB | 8080 (Spark UI) |
-| `stream` | our image FROM spark: driver of the streaming job, Kafka connector jars baked in | 1 GB | 4040 |
-| `scheduler` | same image: daily batch loop (§8) | 1 GB while running | none |
-| `analytics-db` | `postgres:17` (same pin as Odoo), own volume | 256 MB | none |
 | `gateway` | our FastAPI image | 128 MB | 8090 |
-| `grafana` (profile) | `grafana/grafana:13.0.14` | 256 MB | 3000 |
+| `analytics-db` | `postgres:17` (same pin as Odoo), own volume | 256 MB | none |
+| `spark-master` | `apache/spark:4.3.0-java21-python3` | 512 MB | 8080 (Spark UI) |
+| `spark-worker` | same; 1 worker, 2 cores, **1 GB executor + 384 MB overhead** + worker JVM | 2 GB | none |
+| `stream` | our image FROM spark: driver of the streaming job, Kafka connector jars baked in | 1 GB | 4040 |
+| `namenode` / `datanode` | `apache/hadoop:3.4.3`, replication 1 | 768 MB each | 9870 (NameNode UI) |
+| `scheduler` | same image as `stream`: daily batch loop (§8) | 1 GB while running | none |
+| `grafana` (profile `grafana`) | `grafana/grafana:13.0.14` | 256 MB | 3000 |
 
-Total ≈ 6–7 GB with everything up; the machine has ~9.5 GB free with Odoo. Kafka connector
-jars (`spark-sql-kafka-0-10_2.13:4.3.0` + deps) and the Postgres JDBC driver are downloaded at
-image build with pinned versions and checksums, never at job start.
+**Profiles** (`pipeline.sh up <profile>`), so it runs on both laptops (spec 03 §9 prefers ≥ 16 GB):
 
-Kafka: topic `vela.events.v1`, 3 partitions, key = `session` (or `event_id`), header `event_id`,
-`retention.ms` 7 days. Created by an init step in `pipeline.sh up`, idempotent.
+| Profile | Services | ≈ RAM | Needed from |
+|---|---|---|---|
+| `core` | kafka, gateway | 1.2 GB | phase A |
+| `stream` | core + analytics-db, spark-master, spark-worker, stream; storage on a local volume (`VELA_STORAGE=file`) | 5 GB | phase C (also CI smoke) |
+| `full` | stream + namenode, datanode, scheduler; storage on HDFS (`VELA_STORAGE=hdfs`) | 6.5 GB | phase B (BD-03), D, demo |
+| `+grafana` | adds Grafana to any profile | +0.25 GB | optional |
+
+Storage base: `VELA_STORAGE=hdfs` → `hdfs://namenode:8020/vela`, `file` → `file:///data/vela`
+(volume). Same job code, only the base URL changes.
+
+**Kafka (single broker)**: topic `vela.events.v1`, 3 partitions, key = `session` (or `event_id`),
+header `event_id`, `retention.ms` 7 days. Broker settings for one node:
+`offsets.topic.replication.factor=1`, `transaction.state.log.replication.factor=1`,
+`transaction.state.log.min.isr=1`, `min.insync.replicas=1` (otherwise `acks=all` + idempotent
+producer fails). Topic created by an idempotent init step in `pipeline.sh up`.
+
+**HDFS**: `fs.defaultFS=hdfs://namenode:8020` in the Spark image's `core-site.xml`;
+`pipeline.sh up full` creates `/vela/{clean,quarantine,checkpoints}` owned by the Spark user
+(`HADOOP_USER_NAME=spark` in `stream` and `scheduler`).
+
+Kafka connector jars (`spark-sql-kafka-0-10_2.13:4.3.0` + deps) and the Postgres JDBC driver are
+downloaded at image build with pinned versions and checksums, never at job start.
 
 ## 4. Gateway (FastAPI)
 
 | Route | Auth | Purpose |
 |---|---|---|
-| `POST /v1/events` | `Bearer VELA_BRIDGE_TOKEN` | Bridge contract of tracking-contract.md, ≤ 500 events, body ≤ 1 MB. Validates each envelope with the same rules as Spark (`pipeline/common/schema.py`); valid → Kafka, per-event `accepted` / `rejected` + error. Kafka down → 503 (Odoo retries). |
-| `GET /v1/snapshot/metrics` | `Bearer VELA_SNAPSHOT_TOKEN` | `?since=<computed_at>&dataset=&key=&limit=`; ordered by `computed_at`, paged by cursor. For the viewer and external checks; Odoo is fed by the pusher (§4.1). |
+| `POST /v1/events` | `Bearer VELA_BRIDGE_TOKEN` | Bridge contract of tracking-contract.md, ≤ 500 events, body ≤ 1 MB. Validates each envelope with `pipeline/common/schema.py` (P13 parity); valid → Kafka, per-event `accepted` / `rejected` + reason. Kafka down → 503 (Odoo retries). |
+| `GET /v1/snapshot/metrics` | `Bearer VELA_SNAPSHOT_TOKEN` | `?after=<change_seq>&dataset=&key=&limit=`; ordered by `change_seq` (§6), next cursor in the response. For the viewer and external checks; Odoo is fed by the pusher (§4.1). |
 | `GET /v1/snapshot/alerts` | read token | same paging; alert rows with evidence. |
-| `GET /v1/health` | none | freshness: last window, last `computed_at`, last event `ts`, Kafka consumer lag, quarantine count last hour, `stale` flag. No data. |
+| `GET /v1/health` | none | heartbeat (last Spark progress), last window, last event `ts`, **lag** (below), quarantine count last hour, `odoo_push` status, `stale` flag. No data. |
 | `GET /` | none (localhost) | viewer page (P10): latest windows, open alerts with evidence, freshness, quarantine count. Reads `/v1/snapshot/*` with a read token injected server-side; static HTML + small JS, no build step. |
+
+**Lag**: Structured Streaming keeps offsets in its checkpoint, not in a Kafka consumer group, so
+there is no group lag to read. Lag = topic end offsets (Kafka admin client, per partition) minus
+the latest processed offsets that the stream records in `stream_health` (§5), summed over
+partitions. `/v1/health` and the BD-06 report use this.
 
 Tokens compared in constant time; unknown fields allowed only as listed in the contract.
 Snapshot rows contain no raw events and no personal data (spec 03 §3).
@@ -92,43 +123,59 @@ Snapshot rows contain no raw events and no personal data (spec 03 §3).
 ### 4.1 Pusher to Odoo (background task in the gateway)
 
 Every 30 s, when `ODOO_URL` and `VELA_PIPELINE_TOKEN` are set: read `metric` / `alert` rows with
-`computed_at` > cursor (table `push_cursor` in analytics-db), POST them in batches of ≤ 500 to
-`{ODOO_URL}/vela/analytics/pipeline` as `{"metrics": [...], "alerts": [...]}`, advance the cursor
-only after a 200. Errors (Odoo down, 5xx, timeout) → backoff 30 s, 1, 2, 4 … 10 min, logged and
-shown in `/v1/health` (`odoo_push`: last success, lag, last error). 401 → error, no retry until
-restart. Rows are keyed, so a resend after a crash is a harmless re-upsert.
+`change_seq` > cursor (table `push_cursor`, one cursor per table), POST them in batches of ≤ 500
+to `{ODOO_URL}/vela/analytics/pipeline` as `{"heartbeat": {...}, "metrics": [...], "alerts": [...]}`,
+advance the cursor to the batch's highest `change_seq` only after a 200. The heartbeat (last
+Spark progress time, last window) is sent even when there are no rows. Errors (Odoo down, 5xx,
+timeout) → backoff 30 s, 1, 2, 4 … 10 min, logged and shown in `/v1/health` (`odoo_push`: last
+success, rows behind, last error). 401 → error, no retry until restart. Rows are keyed, so a
+resend after a crash is a harmless re-upsert.
 
 ## 5. Spark streaming job (`pipeline/spark/stream.py`)
 
 One SparkSession, two queries on the same Kafka source (`startingOffsets` = earliest on first
 run, then the checkpoint):
 
-1. **ingest** (append, trigger 30 s): parse JSON with the explicit `vela.events.v1` schema →
-   - valid → `hdfs:/vela/clean/date=<event date UTC>/` Parquet (snappy), all valid events
+1. **ingest** (trigger 30 s, `foreachBatch`): parse JSON with the explicit `vela.events.v1` schema
+   and `common/schema.py` →
+   - valid → `<storage>/clean/date=<event date UTC>/` Parquet (snappy), all valid events
      including late and duplicate ones (history is raw truth; batch dedups);
-   - invalid → `hdfs:/vela/quarantine/date=<ingest date>/` with `raw`, `reason`, Kafka
-     partition/offset (P5).
+   - invalid → `<storage>/quarantine/date=<ingest date>/` with `raw`, `reason`, Kafka
+     partition/offset (P5);
+   - upsert the distinct event dates of the batch into `dirty_date` (§8).
 2. **windows** (update mode, trigger 30 s): valid events → `withWatermark("ts", "10 minutes")`
    → `dropDuplicatesWithinWatermark(["event_id"])` → 5-minute tumbling windows by the metric
-   keys of the contract (counts by event/device, checkout error ratio, add-to-cart per SKU,
-   zero-result searches, `dataset` from `is_synthetic`) → `foreachBatch`:
-   upsert into `metric` (key, window_start, segment, dataset), then run the alert rules for the
-   touched windows against the previous 12 windows read from `metric`, upsert into `alert`
-   (P13 rules module). Each batch also writes a `stream_health` row (batch id, input rows,
-   processed rate, latest offsets).
+   keys of the contract (counts by event × device / source, checkout error ratio, add-to-cart
+   per SKU, zero-result searches, `dataset` from `is_synthetic`) → `foreachBatch`:
+   upsert into `metric` (key, window_start, segment, dataset), then run the alert rules
+   (`common/rules.py`) for the touched windows against the previous 12 windows read from
+   `metric`, padding missing windows with zeros exactly like Odoo (P13), upsert into `alert`.
 
-Checkpoints: `hdfs:/vela/checkpoints/ingest` and `/windows` (one per query). Upserts are keyed,
+**Health and heartbeat**: a `StreamingQueryListener` in the driver writes a `stream_health` row
+per query progress event and per idle event (time, batch id, input rows, rate, latest
+processed offsets per partition). Idle events keep the heartbeat moving when there is no
+traffic (P17); the offsets feed the lag (§4).
+
+Checkpoints: `<storage>/checkpoints/ingest` and `/windows` (one per query). Upserts are keyed,
 so replaying a micro-batch after a crash rewrites the same rows (BD-04, no double counting).
+
+Unlike Odoo, the pipeline does not delete metric rows of a segment that vanished on recompute
+(Odoo's `_upsert` does): Spark's update mode only emits changed groups. Harmless (the vanished
+segment keeps its last count) and documented here.
 
 ## 6. Serving tables (`analytics-db`, schema in `pipeline/sql/*.sql`, applied by `pipeline.sh up`)
 
 - `metric`, `alert`: same columns and keys as Odoo's `vela.analytics.metric` / `.alert`
-  (tracking-contract.md §Metrics and alerts), `source` always `pipeline`.
+  (tracking-contract.md §Metrics and alerts), `source` always `pipeline`, plus **`change_seq`
+  bigint**, set from one sequence by a trigger on every insert **and** update. `change_seq` is
+  the only cursor (pusher and snapshot API): unlike `computed_at`, it never ties and is assigned
+  at write time, so no row is skipped by a 500-row page boundary or a late commit.
 - `daily_funnel` (date, dataset): distinct sessions with page_view / product_view /
   add_to_cart / checkout_started / order_confirmed, session conversion, cart-to-order rate
   (spec 02 §5: the real session conversion, not event ratios).
 - `daily_baseline` (date, metric_key, segment, dataset): daily mean/σ per 5-minute slot.
-- `stream_health`, `batch_run` (date, status, rows, started/finished).
+- `stream_health`, `batch_run` (date, status, rows, started/finished), `dirty_date` (date,
+  touched_at), `push_cursor`.
 - Views `v_metric`, `v_alert`, `v_daily_funnel`, `v_health`: the only objects the API and
   Grafana read. Roles: `spark_writer` (tables), `api_reader` (SELECT on views only).
 
@@ -137,66 +184,114 @@ so replaying a micro-batch after a crash rewrites the same rows (BD-04, no doubl
 `python -m generator <scenario> --minutes 120 --rate <events/s> --total N --seed S [--via-bridge]`
 with scenarios `normal`, `checkout_error_spike`, `demand_spike [--sku]`, `zero_result_search`,
 `benchmark` (≥ 100 000 events, spec 02 §7). Same funnel shape and spike rules as Odoo's demo
-generator, `is_synthetic=true`, `origin=demo`, SKUs from a small catalog file
-(`pipeline/generator/catalog.json`, theme SKUs). `--backfill` writes past timestamps for history.
-Runs as a one-off container: `scripts/pipeline.sh gen <args>`.
+generator, `is_synthetic=true`, `origin=demo`. SKUs and product paths come from
+`pipeline/generator/catalog.json`, **generated** by `pipeline/generator/build_catalog.py` from
+`addons/vela_tech_catalog/data/catalog/*.json` (theme SKU rule of the contract), so SKUs match
+real products for the IN tests and the agent's record links; CI checks it is up to date.
+`--backfill` writes past timestamps for history. Runs as a one-off container:
+`scripts/pipeline.sh gen <args>`.
 
 ## 8. Daily batch job (`pipeline/spark/daily.py`) and scheduler
 
 For one UTC date: read clean Parquet `date=D`, dedup on `event_id`, compute `daily_funnel` and
 `daily_baseline`, **overwrite** that date's rows (idempotent, P16); then retention cleanup
 (P15). `scripts/pipeline.sh batch [date]` runs it once. The `scheduler` container loops: on
-start, runs every date since the last successful `batch_run` (catch-up), then waits for
-00:15 UTC each day.
+start and every hour, it runs each date in `dirty_date` whose `touched_at` is newer than its
+last successful `batch_run`, plus any missed day; then waits. This picks up late events (an
+Odoo outbox backlog after downtime, requeued history §9.1, `generator --backfill`) in dates
+that were already processed. Today's date is only rerun after 00:15 UTC the next day.
 
-## 9. Odoo integration (phase D, in `addons/vela_analytics`)
+## 9. Odoo integration (in `addons/vela_analytics`)
 
-- Controller `POST /vela/analytics/pipeline` (`auth="none"`, `csrf=False`, JSON): 404 unless
-  bridge mode; Bearer `VELA_PIPELINE_TOKEN` compared in constant time; body ≤ 2 MB, ≤ 500 rows
-  per list; every row validated (known `metric_key` pattern, types, segment format, dataset,
-  window alignment) before an upsert under `sudo()` (trust boundary, commented). Upsert keys
-  are the models' unique constraints with `source=pipeline`; alert status (acknowledged/resolved)
-  set in Odoo is kept, like local. Response: counts of created/updated/rejected rows. Writes
-  nothing else (architecture rule: the pipeline writes only its `vela.analytics.*` aggregates).
-- `vela.analytics.metric._snapshot(...)`: the one helper that returns pipeline rows if the
-  latest pipeline window is ≤ 15 min old, else local rows, with `source` and `stale` flags
-  (P17). Views and the future `vela_ai_agent` use it.
-- `.env` / `.env.example` / `setup.sh` / `docker-compose.yml`: `VELA_PIPELINE_TOKEN` (P18).
+### 9.1 What Odoo does with events while the pipeline is off (today's code, and the fix)
+
+Today (`models/analytics_outbox.py`):
+- **local mode**: `_deliver_batch` marks due rows `sent` with `channel=local` at once
+  (line 84). They are never queued for the pipeline: everything collected in local mode never
+  reaches Kafka by itself.
+- **bridge mode, pipeline down**: retries with backoff min(2ⁿ, 60) min; after 20 attempts
+  (≈ 16 h) the row goes to `dead`.
+
+Fix (phase D):
+- Outbox action **"Requeue to bridge"** (manager): selected rows, or by date range in a small
+  wizard, with `channel=local` or `state=dead` → `state=pending`, attempts 0,
+  `next_retry_at=now`. Bridge mode then sends them; Spark dedups, the daily job corrects the
+  touched dates. This gives the combined demo real history.
+- `pipeline.sh up` prints how many Odoo outbox rows are `failed` / `dead` / `local`
+  (read-only count through `docker compose exec db psql`), and the requeue hint.
+- Demo events created without "send to the pipeline" have no outbox row and are not requeued.
+
+### 9.2 Results from the pipeline (phase D)
+
+- Controller `POST /vela/analytics/pipeline`, following the existing intake route
+  (`controllers/events.py`): `type="http"`, `auth="public"`, `csrf=False`, `save_session=False`,
+  `sitemap=False`, JSON body. `auth="none"` is not used (no `env` there with our dbfilter
+  setup; confirmed against the v20 source in phase D). Order: **404 unless bridge mode** →
+  **`Content-Length` ≤ 2 MB checked before reading the body** → Bearer `VELA_PIPELINE_TOKEN`
+  in constant time (401) → parse → ≤ 500 rows per list → every row validated (known
+  `metric_key` pattern, types, segment format, dataset, window alignment) → upsert under
+  `sudo()` (trust boundary, commented). Upsert keys are the models' unique constraints with
+  `source=pipeline`; alert status (acknowledged/resolved) set in Odoo is kept, like local.
+  The heartbeat is stored in `ir.config_parameter` `vela_analytics.pipeline_heartbeat`.
+  Response: counts of created/updated/rejected rows. Writes nothing else.
+- `vela.analytics.metric._snapshot(dataset, since, until)`: the one helper, returning
+  **metrics and alerts** from one source: `pipeline` if the heartbeat is ≤ 15 min old
+  (P17), else `local`, with `source`, `stale` and `heartbeat` fields. `_freshness` (local,
+  `computed_at`) stays as is. Views and the future `vela_ai_agent` use `_snapshot`.
 
 ## 10. Configuration and secrets
 
 `pipeline/.env` (git-ignored, template `pipeline/.env.example`): `VELA_BRIDGE_TOKEN` (Odoo →
 gateway), `VELA_PIPELINE_TOKEN` (gateway → Odoo), `VELA_SNAPSHOT_TOKEN` (readers of the GET
-API), `ODOO_URL`, analytics-db passwords (`spark_writer`, `api_reader`), Grafana admin password.
-`setup.sh` generates them and copies the bridge and pipeline tokens into Odoo's `.env`. No host port
-outside 127.0.0.1. Infra rule (`.claude/rules/infra.md`): never `down -v` on the pipeline
-either; `pipeline.sh reset` is the explicit, confirmed way to wipe pipeline volumes.
+API), `ODOO_URL`, `VELA_STORAGE`, analytics-db passwords (`spark_writer`, `api_reader`), Grafana
+admin password.
+
+**Existing installs** (both of us already have a root `.env`; `setup.sh` only writes it when
+missing). `pipeline.sh up` (and `setup.sh` on fresh clones, same helper) does:
+1. create `pipeline/.env` from its template if missing, with random secrets;
+2. shared tokens (`VELA_BRIDGE_TOKEN`, `VELA_PIPELINE_TOKEN`): the root `.env` value wins if
+   set and not the placeholder; else generate one; write the missing side so both files
+   match. Never printed;
+3. if the root `.env` changed: print "run `docker compose up -d odoo`" (env is read at
+   container creation).
+
+No host port outside 127.0.0.1. Infra rule (`.claude/rules/infra.md`): never `down -v` on the
+pipeline either; `pipeline.sh reset` is the explicit, confirmed way to wipe pipeline volumes.
 
 ## 11. Files
 
 ```
+docker-compose.yml             + networks: vela_net (name: vela_net)            (phase A)
+.env.example                   VELA_BRIDGE_URL=http://gateway:8000, VELA_PIPELINE_TOKEN
 pipeline/
   docker-compose.yml  .env.example  README.md
   common/schema.py            envelope schema + validation (gateway and Spark)
   common/rules.py             alert rules + thresholds (copy of vela_analytics/services/metrics.py)
-  gateway/  Dockerfile  app/{main,events,snapshot,viewer,pusher}.py  app/static/index.html
-  spark/    Dockerfile  stream.py  daily.py  sinks.py
-  generator/ Dockerfile  __main__.py  catalog.json
-  sql/      001_tables.sql  002_views_roles.sql
+  gateway/  Dockerfile  app/{main,events,snapshot,viewer,pusher,health}.py  app/static/index.html
+  spark/    Dockerfile  core-site.xml  stream.py  daily.py  sinks.py  listener.py
+  generator/ Dockerfile  __main__.py  build_catalog.py  catalog.json (generated)
+  sql/      001_tables.sql  002_change_seq.sql  003_views_roles.sql
   grafana/  provisioning/{datasources,dashboards}/  dashboards/vela.json
   tests/    test_schema.py test_rules.py test_windows.py test_gateway.py test_daily.py
-            fixtures/parity/{events.jsonl,expected.json}
-scripts/pipeline.sh            up | down | status | gen | batch | logs | reset
+            test_catalog.py
+  fixtures/parity/{envelopes.jsonl, events.jsonl, expected.json}   read by pytest and Odoo tests
+addons/vela_analytics/
+  services/validation.py      + envelope_errors(envelope) → reason | None    (phase A)
+  tests/test_parity.py        runs both fixtures                              (phase A / C)
+scripts/pipeline.sh            up <core|stream|full> | down | status | gen | batch | logs | reset
 ```
 
 ## 12. Tests
 
 | Test | Proves |
 |---|---|
-| Unit (pytest, local SparkSession) | schema validation and quarantine reasons; dedup within watermark; window counts; rules; daily funnel; idempotent overwrite |
-| Parity (P13) | `fixtures/parity/events.jsonl` → Spark job and Odoo `test_metrics` both produce `expected.json` |
-| Gateway | auth, 500-event limit, per-event results, Kafka down → 503 (fake producer); pusher cursor, backoff, no cursor move on failure (fake Odoo) |
-| Odoo controller (`vela_analytics` HttpCase) | bad/missing token 401, local mode 404, invalid rows rejected, upsert idempotent, alert status kept, only metric/alert written |
+| Unit (pytest, local SparkSession) | schema validation and quarantine reasons; dedup within watermark; window counts; rules; daily funnel; idempotent overwrite; dirty dates |
+| Validation parity (P13) | `envelopes.jsonl`: `common/schema.py` and Odoo `validation.envelope_errors` give the same reason per envelope (incl. `unsupported_version`); every envelope Odoo's `_to_envelope` emits in the existing tests passes |
+| Rule parity (P13) | `events.jsonl` → Spark job and Odoo `_compute_range` both produce `expected.json`. Fixture includes gaps (missing windows → zero padding), a window with `checkout_started = 0`, a late event inside the watermark, and a `source:` segment |
+| Gateway | auth, 500-event limit, per-event results, Kafka down → 503 (fake producer); pusher `change_seq` cursor, no cursor move on failure, heartbeat-only push (fake Odoo); lag from end offsets − `stream_health` |
+| Odoo controller (`vela_analytics` HttpCase) | local mode 404, oversize 413 before parsing, bad/missing token 401, invalid rows rejected, upsert idempotent, alert status kept, heartbeat stored, only metric/alert written |
+| Odoo requeue | `channel=local` and `dead` rows → pending; sent once bridge mode is on (fake bridge) |
+| `_snapshot` | heartbeat fresh → pipeline metrics **and** alerts; idle store with fresh heartbeat → not stale; stale heartbeat → local + `stale` |
 | Smoke (CI) | one event via `POST /v1/events` → Kafka → Spark → `GET /v1/snapshot/metrics` shows it |
 | BD-01 | generator publishes; a second consumer group replays from offset 0 |
 | BD-02 | `checkout_error_spike` → alert on the spike windows with counts |
@@ -215,23 +310,44 @@ README, CLAUDE.md roadmap and repo map, infra/testing rules, `.env.example` upda
 
 | Phase | Content | Proves |
 |---|---|---|
-| A | Compose stack (Kafka, gateway bridge route, generator), `pipeline.sh`, `common/schema.py`, ADR 0011, CI unit job | BD-01, bridge contract with real Kafka |
-| B | Spark image, ingest query, HDFS clean + quarantine Parquet, checkpoints | BD-03 |
-| C | windows query, rules + parity test, analytics-db tables/views/roles, snapshot API, viewer page, Grafana profile, CI smoke job | BD-02, BD-05 |
-| D | daily job + scheduler + retention, gateway pusher + Odoo controller + `_snapshot` precedence, replay/restart tests, benchmark report | BD-04, BD-06, IN-01…04 |
+| A | Root compose network `vela_net` (+ README/PR note: containers recreated once); `pipeline/docker-compose.yml` profile `core` (Kafka with single-broker settings, gateway bridge route); generator + `build_catalog.py`; `pipeline.sh` (profiles, `.env` sync §10, Kafka topic init); `common/schema.py` + Odoo `envelope_errors` + validation parity fixture; `.env.example` fixes; ADR 0011; CI unit job | BD-01, bridge contract with real Kafka |
+| B | Spark image (`core-site.xml`, jars), profile `full`, HDFS dirs/permissions, ingest query, clean + quarantine Parquet, `dirty_date`, checkpoints, `StreamingQueryListener` | BD-03 |
+| C | profile `stream`; windows query, `source:` segment (contract + Odoo local + Spark), rules + rule parity fixture, analytics-db tables/`change_seq`/views/roles, snapshot API, `/v1/health` + lag, viewer page, Grafana profile, CI smoke job | BD-02, BD-05 |
+| D | daily job + scheduler (dirty dates) + retention; gateway pusher + Odoo controller + heartbeat + `_snapshot`; outbox requeue + `pipeline.sh` outbox counts; replay/restart tests, benchmark report | BD-04, BD-06, IN-01…04 |
 
 ## 15. Risks and open points
 
-- **RAM**: full stack ≈ 6–7 GB. Mitigation: limits per container; `pipeline.sh up` can start a
-  subset (e.g. phase A needs only Kafka + gateway).
+- **RAM**: profiles (§3) keep each phase within ~1.2 / 5 / 6.5 GB; limits per container.
 - **HDFS in Docker** (single DataNode, replication 1): fine for the course, documented as such.
 - **Spark 4.3 + Kafka connector**: jars baked into the image; verify the connector version
   matches Spark exactly in phase B.
 - **Clock**: all event time in UTC; windows aligned like Odoo's (`floor_window`).
 - **Rule fit**: push through a `vela_analytics` controller matches `.claude/rules/architecture.md`
   ("into its own `vela.analytics.*` aggregate models via a controller"). ADR 0011 (phase A)
-  records the choice of controller over JSON-RPC and of a pusher over Spark pushing directly.
-- **Inbound route on Odoo**: a token-protected public route; it only exists in bridge mode and
-  only writes aggregates (security rule: validate, cap size, `sudo()` after validation).
-- **Bridge contract**: Wassim to confirm tracking-contract.md §bridge before phase A merges.
+  records: controller over JSON-RPC, a pusher over Spark pushing directly, and the deviation
+  from spec 03 §1 (pull → push) with why the snapshot API stays.
+- **Inbound route on Odoo**: a token-protected public route; it only answers in bridge mode and
+  only writes aggregates (security rule: validate, cap size before parsing, `sudo()` after
+  validation).
+- **Network rename**: the one-time container recreation for `vela_net` is announced in the
+  phase A PR body and README ("after pulling: `docker compose up -d`, then `update.sh`").
+- **Bridge contract**: confirmed by Wassim (review 2026-11-29) with the `duplicate` edit (P7).
 - **Benchmark target** (events/s, lag) set after the first measurement in phase D.
+
+## 16. Review of 2026-11-29 (Wassim) → where addressed
+
+| # | Point | Where |
+|---|---|---|
+| 1 | Outbox doesn't queue in local mode; dead after ~16 h | P12, §9.1 (requeue action, `pipeline.sh` counts), §8, §14 D |
+| 2 | Network name depends on clone folder | §3 (`vela_net`), §11, §14 A, §15 |
+| 3 | Contract `duplicate` vs P7 | P7; tracking-contract.md updated in this PR |
+| 4 | Schema drift; `v` ≠ 1 policy | P5, P13, §11, §12 validation parity, §14 A |
+| 5 | Tokens on existing installs | P18, §10 |
+| 6 | Kafka lag under Structured Streaming | §4 (lag), §5 (listener offsets) |
+| 7 | `computed_at` cursor loses rows | §6 `change_seq`, §4, §4.1 |
+| 8 | Freshness when idle; `_snapshot` scope | P17, §4.1 heartbeat, §5 listener, §9.2 |
+| 9 | Late data in the daily job | P6 policy, P16, §5 `dirty_date`, §8 |
+| 10 | Rule parity details | §5 zero padding + vanished segments, §12 fixture contents |
+| 11 | Counts by source | P20, §5, §14 C |
+| 12 | Memory budget | §3 (1 GB executor, profiles) |
+| minor | Kafka single-broker settings, HDFS defaultFS/permissions, generated catalog, controller route, ADR deviation | §3, §7, §9.2, §15 |
