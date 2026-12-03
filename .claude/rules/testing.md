@@ -7,10 +7,10 @@
    `odoo shell` and `env.cr.rollback()` at the end (see `odoo-addon-workflow`).
 3. **Odoo tests**: `tests/test_*.py` using `TransactionCase` (model logic) or `HttpCase`
    (controllers, tours). Tag them: `@tagged("post_install", "-at_install", "vela")`.
-   Run on the test DB:
+   Run on the test DB (`--db-filter`: else HttpCase requests hit `CommercePulse`):
    ```bash
-   docker compose run --rm --no-deps odoo odoo -d vela_test -u <addon> \
-     --test-enable --test-tags /<addon> --stop-after-init --no-http
+   docker compose run --rm --no-deps odoo odoo -d vela_test --db-filter='^vela_test$' -u <addon> \
+     --test-enable --test-tags /<addon> --stop-after-init --http-port 8070
    ```
 4. **Visual**: for UI, screenshots at 375/768/1440 px, light + dark, reduced-motion
    (Chrome DevTools emulation), keyboard-only pass. Then the `ui-critic` agent.
@@ -18,10 +18,11 @@
 ## CI = these same checks (run them before pushing)
 
 ```bash
-ruff check addons scripts .claude/hooks          # ruff 0.17.5, config in ruff.toml
+ruff check addons scripts pipeline .claude/hooks          # ruff 0.17.5, config in ruff.toml
 python3 scripts/ci/static_checks.py              # XML/JSON/py syntax, manifests, vela_setup depends
 docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:v0.10.0 -S warning scripts/*.sh .claude/hooks/*.sh
 .claude/hooks/bash-guard.test.sh && python3 scripts/catalog/validate.py
+pipeline/.venv/bin/pytest -q pipeline/tests   # venv: see pipeline/README.md
 node scripts/page_check.mjs /tmp/pc / /shop --reduced-motion --strict          # needs Odoo running
 node scripts/scroll_perf.mjs / --runs 2          # frame timing + paint/raster cost of the scroll scenes
 ```

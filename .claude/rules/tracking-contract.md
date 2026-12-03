@@ -81,7 +81,10 @@ multi-variant products); `variant` carries the exact variant code. `page` has no
 ## Odoo → Kafka bridge (HTTP, ADR 0010)
 
 `vela_analytics` delivers its outbox every minute to a bridge service in `pipeline/` that
-produces to Kafka `vela.events.v1`. Reference implementation: `addons/vela_analytics/tests/fake_bridge.py`.
+produces to Kafka `vela.events.v1`. Implementation: the gateway `pipeline/gateway/` (ADR 0011);
+test double: `addons/vela_analytics/tests/fake_bridge.py`. The gateway validates every envelope
+with `pipeline/common/schema.py`, a byte-identical copy of `vela_analytics/services/envelope.py`:
+change both together, and add the case to `vela_analytics/tests/parity/envelopes.jsonl`.
 
 ```
 POST {VELA_BRIDGE_URL}/v1/events
@@ -89,8 +92,8 @@ Authorization: Bearer {VELA_BRIDGE_TOKEN}
 Content-Type: application/json
 {"events": [ <vela.events.v1 envelope>, … ]}        1..500 events
 
-200 {"results": [{"event_id": "…", "status": "accepted" | "duplicate" | "rejected", "error": "…"}]}
-401 bad token · 400 bad body → Odoo logs an error and retries with backoff
+200 {"results": [{"event_id": "…", "status": "accepted" | "duplicate" | "rejected", "error": "<reason code>"}]}
+401 bad token · 400 bad body · 413 body > 1 MB → Odoo logs an error and retries with backoff
 5xx / timeout / unreachable → Odoo retries with backoff (2, 4, 8 … 60 min; dead after 20)
 ```
 

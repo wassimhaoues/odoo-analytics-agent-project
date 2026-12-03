@@ -1,0 +1,4 @@
+# pytest for pipeline/ (CI job "pipeline"); confluent-kafka not needed: tests use fake sinks
+-r gateway/requirements.txt
+pytest==9.2.0
+httpx==0.29.0

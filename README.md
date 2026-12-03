@@ -51,6 +51,22 @@ have it. `drift.sh` catches forgotten app installs. Details:
 To share a data snapshot: `./scripts/backup.sh CommercePulse`, send the folder privately,
 `./scripts/restore.sh backups/<dir> <newdb>`.
 
+## Pipeline (Kafka → Spark → HDFS)
+
+```bash
+./scripts/pipeline.sh up core       # Kafka + gateway (≈ 1.2 GB RAM); creates pipeline/.env, syncs tokens
+./scripts/pipeline.sh gen checkout_error_spike --seed 1    # synthetic traffic
+./scripts/pipeline.sh status        # health + events per Kafka partition
+./scripts/pipeline.sh down          # stop, data kept
+```
+
+Odoo keeps its events to itself (`VELA_DELIVERY_MODE=local`) until you set `bridge` in `.env`
+and run `docker compose up -d odoo`. Details: [pipeline/README.md](pipeline/README.md).
+
+**Once, after pulling phase A** (the store moves to the fixed network `vela_net`):
+`docker compose up -d --force-recreate`, then `./scripts/update.sh`. Volumes and data are kept;
+plain `up -d` is not enough and leaves the containers stopped.
+
 ## Layout
 
 ```
@@ -62,8 +78,8 @@ addons/
   vela_theme/          look & feel (Sidi Bou Said palette, Archivo, glass header, motion)
   vela_tech_catalog/   demo catalog (JSON + loader + real CC-licensed images)
   vela_analytics/      consent-aware event tracking (vela.events.v1), outbox, metrics, alerts
-pipeline/            Kafka / Spark / Hadoop (step 3)
-scripts/             setup · update · drift · backup · restore · screenshot · analytics_demo · report.sh · report/ · catalog/
+pipeline/            Kafka + gateway (step 3, phase A): ./scripts/pipeline.sh up core · see pipeline/README.md
+scripts/             setup · update · drift · backup · restore · screenshot · analytics_demo · pipeline.sh · report.sh · report/ · catalog/
 docs/                adr/ (decisions), specs/ (requirements), plans/ (implementation plans)
 report/              academic report (LaTeX, ITBS template): build with ./scripts/report.sh → report/build/rapport.pdf
 .claude/             shared Claude Code config: rules, skills, agents, hooks
@@ -77,6 +93,7 @@ Every pull request and push to `main` runs `.github/workflows/ci.yml`:
 |---|---|
 | Lint & static checks | ruff, XML/JSON/Python syntax, addon manifests, `vela_setup` depends on every addon, shellcheck, guard-hook tests, catalog validation, image credits up to date, workflow lint, compose validity |
 | Secret scan | gitleaks over the full git history |
+| Pipeline unit tests | pytest in `pipeline/tests`: envelope validation identical to Odoo's (shared fixture), gateway bridge contract with a fake Kafka, generator, `catalog.json` up to date |
 | Build store from scratch | `setup.sh` on a clean runner → `update.sh` (idempotent) → `drift.sh` → smoke test → `page_check.mjs --strict` on 6 pages × 3 widths × light/dark. Screenshots and Odoo log uploaded as artifacts |
 
 `.github/workflows/report.yml` runs only when `report/` or its scripts change: every `\cite` key

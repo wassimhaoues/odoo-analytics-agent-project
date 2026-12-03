@@ -1,0 +1,529 @@
+{
+ "source": "addons/vela_tech_catalog/data/catalog",
+ "products": [
+  {
+   "sku": "VT-CAM-001",
+   "path": "/shop/google-nest-doorbell-wired-1st-gen"
+  },
+  {
+   "sku": "VT-CAM-002",
+   "path": "/shop/ring-video-doorbell-3-plus"
+  },
+  {
+   "sku": "VT-CAM-003",
+   "path": "/shop/ring-video-doorbell-pro"
+  },
+  {
+   "sku": "VT-CAM-004",
+   "path": "/shop/wyze-cam-v2-1080p-indoor-camera"
+  },
+  {
+   "sku": "VT-CAM-005",
+   "path": "/shop/tp-link-tapo-c100-home-security-wi-fi-camera"
+  },
+  {
+   "sku": "VT-CAM-006",
+   "path": "/shop/blink-mini-indoor-smart-security-camera"
+  },
+  {
+   "sku": "VT-CBL-001",
+   "path": "/shop/apple-96w-usb-c-power-adapter"
+  },
+  {
+   "sku": "VT-CBL-002",
+   "path": "/shop/anker-powerport-5-40w-5-port-usb-charger"
+  },
+  {
+   "sku": "VT-CBL-003",
+   "path": "/shop/anker-powercore-5000-portable-charger"
+  },
+  {
+   "sku": "VT-CBL-004",
+   "path": "/shop/amazon-basics-usb-c-to-lightning-cable-mfi-certified-nylon-braided"
+  },
+  {
+   "sku": "VT-CBL-005",
+   "path": "/shop/apple-magsafe-charger"
+  },
+  {
+   "sku": "VT-CBL-006",
+   "path": "/shop/belkin-boostcharge-pro-2-in-1-wireless-charging-stand-with-magsafe"
+  },
+  {
+   "sku": "VT-CBL-007",
+   "path": "/shop/samsung-25w-super-fast-charging-power-adapter-ep-ta800"
+  },
+  {
+   "sku": "VT-CBL-008",
+   "path": "/shop/ugreen-usb-c-to-usb-c-cable-100w-nylon-braided"
+  },
+  {
+   "sku": "VT-CHR-001",
+   "path": "/shop/autofull-racing-gaming-chair"
+  },
+  {
+   "sku": "VT-CHR-002",
+   "path": "/shop/ikea-markus-office-chair"
+  },
+  {
+   "sku": "VT-CHR-003",
+   "path": "/shop/steelcase-leap-v2-with-headrest"
+  },
+  {
+   "sku": "VT-CHR-004",
+   "path": "/shop/steelcase-gesture"
+  },
+  {
+   "sku": "VT-CHR-005",
+   "path": "/shop/herman-miller-aeron-chair"
+  },
+  {
+   "sku": "VT-CHR-006",
+   "path": "/shop/herman-miller-embody-chair"
+  },
+  {
+   "sku": "VT-CON-001",
+   "path": "/shop/sony-playstation-5-console"
+  },
+  {
+   "sku": "VT-CON-002",
+   "path": "/shop/nintendo-switch-2"
+  },
+  {
+   "sku": "VT-CON-003",
+   "path": "/shop/microsoft-xbox-series-x-1tb"
+  },
+  {
+   "sku": "VT-CON-004",
+   "path": "/shop/microsoft-xbox-series-s"
+  },
+  {
+   "sku": "VT-CON-005",
+   "path": "/shop/nintendo-switch-oled-model"
+  },
+  {
+   "sku": "VT-CON-006",
+   "path": "/shop/nintendo-switch-lite"
+  },
+  {
+   "sku": "VT-CON-007",
+   "path": "/shop/valve-steam-deck-lcd-256-gb"
+  },
+  {
+   "sku": "VT-CTL-001",
+   "path": "/shop/sony-dualsense-wireless-controller"
+  },
+  {
+   "sku": "VT-CTL-002",
+   "path": "/shop/microsoft-xbox-wireless-controller"
+  },
+  {
+   "sku": "VT-CTL-003",
+   "path": "/shop/microsoft-xbox-elite-wireless-controller-series-2"
+  },
+  {
+   "sku": "VT-CTL-004",
+   "path": "/shop/nintendo-switch-pro-controller"
+  },
+  {
+   "sku": "VT-CTL-005",
+   "path": "/shop/nintendo-joy-con-l-r-pair"
+  },
+  {
+   "sku": "VT-CTL-006",
+   "path": "/shop/8bitdo-ultimate-c-bluetooth-controller"
+  },
+  {
+   "sku": "VT-CTL-007",
+   "path": "/shop/sony-dualsense-edge-wireless-controller"
+  },
+  {
+   "sku": "VT-EAR-001",
+   "path": "/shop/apple-airpods-pro-2nd-generation"
+  },
+  {
+   "sku": "VT-EAR-002",
+   "path": "/shop/apple-airpods-2nd-generation"
+  },
+  {
+   "sku": "VT-EAR-003",
+   "path": "/shop/samsung-galaxy-buds2-pro"
+  },
+  {
+   "sku": "VT-EAR-004",
+   "path": "/shop/sony-wf-1000xm4-noise-cancelling-earbuds"
+  },
+  {
+   "sku": "VT-EAR-005",
+   "path": "/shop/jabra-elite-8-active"
+  },
+  {
+   "sku": "VT-EAR-006",
+   "path": "/shop/google-pixel-buds-pro"
+  },
+  {
+   "sku": "VT-EAR-007",
+   "path": "/shop/nothing-ear-1"
+  },
+  {
+   "sku": "VT-HPH-001",
+   "path": "/shop/sony-wh-1000xm3-wireless-noise-cancelling-headphones"
+  },
+  {
+   "sku": "VT-HPH-002",
+   "path": "/shop/bose-quietcomfort-35-ii-wireless-headphones"
+  },
+  {
+   "sku": "VT-HPH-003",
+   "path": "/shop/apple-airpods-max"
+  },
+  {
+   "sku": "VT-HPH-004",
+   "path": "/shop/audio-technica-ath-m50-professional-studio-monitor-headphones"
+  },
+  {
+   "sku": "VT-HPH-005",
+   "path": "/shop/sony-wh-ch510-wireless-on-ear-headphones"
+  },
+  {
+   "sku": "VT-HPH-006",
+   "path": "/shop/sony-mdr-7506-professional-studio-headphones"
+  },
+  {
+   "sku": "VT-HPH-007",
+   "path": "/shop/sennheiser-momentum-over-ear-headphones"
+  },
+  {
+   "sku": "VT-HPH-008",
+   "path": "/shop/bose-quietcomfort-25-acoustic-noise-cancelling-headphones"
+  },
+  {
+   "sku": "VT-KBM-001",
+   "path": "/shop/logitech-mx-master-3s-wireless-mouse"
+  },
+  {
+   "sku": "VT-KBM-002",
+   "path": "/shop/logitech-mx-keys-wireless-illuminated-keyboard"
+  },
+  {
+   "sku": "VT-KBM-003",
+   "path": "/shop/apple-magic-keyboard"
+  },
+  {
+   "sku": "VT-KBM-004",
+   "path": "/shop/apple-magic-mouse"
+  },
+  {
+   "sku": "VT-KBM-005",
+   "path": "/shop/razer-deathadder-elite-gaming-mouse"
+  },
+  {
+   "sku": "VT-KBM-006",
+   "path": "/shop/keychron-k8-wireless-mechanical-keyboard-non-backlight"
+  },
+  {
+   "sku": "VT-KBM-007",
+   "path": "/shop/logitech-g305-lightspeed-wireless-gaming-mouse"
+  },
+  {
+   "sku": "VT-LAP-001",
+   "path": "/shop/apple-macbook-air-13-m2"
+  },
+  {
+   "sku": "VT-LAP-002",
+   "path": "/shop/dell-xps-13-9370"
+  },
+  {
+   "sku": "VT-LAP-003",
+   "path": "/shop/lenovo-thinkpad-x1-carbon-gen-1-refurbished"
+  },
+  {
+   "sku": "VT-LAP-004",
+   "path": "/shop/asus-rog-zephyrus-g14-2025"
+  },
+  {
+   "sku": "VT-LAP-005",
+   "path": "/shop/framework-laptop-13-amd-ryzen-7040"
+  },
+  {
+   "sku": "VT-LAP-006",
+   "path": "/shop/microsoft-surface-laptop-7-13-8"
+  },
+  {
+   "sku": "VT-LAP-007",
+   "path": "/shop/apple-macbook-pro-14-m3"
+  },
+  {
+   "sku": "VT-LBG-001",
+   "path": "/shop/peak-design-everyday-backpack-30l"
+  },
+  {
+   "sku": "VT-LBG-002",
+   "path": "/shop/incase-city-compact-backpack"
+  },
+  {
+   "sku": "VT-LBG-003",
+   "path": "/shop/incase-campus-compact-backpack"
+  },
+  {
+   "sku": "VT-LBG-004",
+   "path": "/shop/incase-icon-backpack"
+  },
+  {
+   "sku": "VT-LBG-005",
+   "path": "/shop/incase-icon-slim-backpack"
+  },
+  {
+   "sku": "VT-LBG-006",
+   "path": "/shop/herschel-little-america-backpack"
+  },
+  {
+   "sku": "VT-LBG-007",
+   "path": "/shop/timbuk2-classic-messenger-bag"
+  },
+  {
+   "sku": "VT-LGT-001",
+   "path": "/shop/philips-hue-white-a60-e27-smart-bulb"
+  },
+  {
+   "sku": "VT-LGT-002",
+   "path": "/shop/philips-hue-white-and-color-ambiance-lightstrip-plus"
+  },
+  {
+   "sku": "VT-LGT-003",
+   "path": "/shop/philips-hue-bridge-2nd-gen"
+  },
+  {
+   "sku": "VT-LGT-004",
+   "path": "/shop/lifx-white-800-wi-fi-smart-bulb-e27"
+  },
+  {
+   "sku": "VT-LGT-005",
+   "path": "/shop/nanoleaf-shapes-triangles-smarter-kit"
+  },
+  {
+   "sku": "VT-LGT-006",
+   "path": "/shop/nanoleaf-lines-smarter-kit-9-lines"
+  },
+  {
+   "sku": "VT-LGT-007",
+   "path": "/shop/nanoleaf-elements-wood-look-hexagons-smarter-kit-7-panels"
+  },
+  {
+   "sku": "VT-MON-001",
+   "path": "/shop/asus-proart-pa246q-24-professional-monitor"
+  },
+  {
+   "sku": "VT-MON-002",
+   "path": "/shop/lg-ultrafine-5k-27-display"
+  },
+  {
+   "sku": "VT-MON-003",
+   "path": "/shop/eizo-coloredge-cg277-27-self-calibrating-monitor"
+  },
+  {
+   "sku": "VT-MON-004",
+   "path": "/shop/apple-studio-display-27-5k"
+  },
+  {
+   "sku": "VT-MON-005",
+   "path": "/shop/msi-optix-mpg341cqr-34-curved-gaming-monitor"
+  },
+  {
+   "sku": "VT-MON-006",
+   "path": "/shop/eizo-foris-fg2421-24-120-hz-gaming-monitor"
+  },
+  {
+   "sku": "VT-MON-007",
+   "path": "/shop/apple-pro-display-xdr-32-6k"
+  },
+  {
+   "sku": "VT-PCS-001",
+   "path": "/shop/apple-iphone-17-silicone-case-with-magsafe"
+  },
+  {
+   "sku": "VT-PCS-002",
+   "path": "/shop/apple-iphone-7-leather-case"
+  },
+  {
+   "sku": "VT-PCS-003",
+   "path": "/shop/otterbox-commuter-series-case-for-samsung-galaxy-s6"
+  },
+  {
+   "sku": "VT-PCS-005",
+   "path": "/shop/apple-smart-battery-case-for-iphone-xs"
+  },
+  {
+   "sku": "VT-PCS-006",
+   "path": "/shop/spigen-ultra-hybrid-case-for-iphone-6-plus"
+  },
+  {
+   "sku": "VT-PHN-001",
+   "path": "/shop/apple-iphone-15-pro"
+  },
+  {
+   "sku": "VT-PHN-002",
+   "path": "/shop/apple-iphone-15"
+  },
+  {
+   "sku": "VT-PHN-003",
+   "path": "/shop/samsung-galaxy-s24-ultra"
+  },
+  {
+   "sku": "VT-PHN-004",
+   "path": "/shop/google-pixel-8"
+  },
+  {
+   "sku": "VT-PHN-005",
+   "path": "/shop/samsung-galaxy-a55-5g"
+  },
+  {
+   "sku": "VT-PHN-006",
+   "path": "/shop/xiaomi-redmi-note-12"
+  },
+  {
+   "sku": "VT-PHN-007",
+   "path": "/shop/nothing-phone-2"
+  },
+  {
+   "sku": "VT-PHN-008",
+   "path": "/shop/oneplus-13"
+  },
+  {
+   "sku": "VT-PLG-001",
+   "path": "/shop/tp-link-kasa-hs110-smart-wi-fi-plug-with-energy-monitoring"
+  },
+  {
+   "sku": "VT-PLG-002",
+   "path": "/shop/wemo-mini-smart-plug-f7c063"
+  },
+  {
+   "sku": "VT-PLG-003",
+   "path": "/shop/verisure-smartplug"
+  },
+  {
+   "sku": "VT-PLG-004",
+   "path": "/shop/avm-fritz-dect-200-smart-plug"
+  },
+  {
+   "sku": "VT-PLG-005",
+   "path": "/shop/edp-re-dy-plug"
+  },
+  {
+   "sku": "VT-SPK-001",
+   "path": "/shop/jbl-flip-4-portable-bluetooth-speaker"
+  },
+  {
+   "sku": "VT-SPK-002",
+   "path": "/shop/jbl-charge-4-portable-bluetooth-speaker"
+  },
+  {
+   "sku": "VT-SPK-003",
+   "path": "/shop/sonos-one-gen-2-smart-speaker"
+  },
+  {
+   "sku": "VT-SPK-004",
+   "path": "/shop/amazon-echo-dot-3rd-gen-smart-speaker-with-alexa"
+  },
+  {
+   "sku": "VT-SPK-005",
+   "path": "/shop/ultimate-ears-boom-2-wireless-speaker"
+  },
+  {
+   "sku": "VT-SPK-006",
+   "path": "/shop/bose-soundlink-mini-ii-bluetooth-speaker"
+  },
+  {
+   "sku": "VT-SPK-007",
+   "path": "/shop/apple-homepod-mini"
+  },
+  {
+   "sku": "VT-SPK-008",
+   "path": "/shop/marshall-kilburn-ii-portable-speaker"
+  },
+  {
+   "sku": "VT-STO-001",
+   "path": "/shop/samsung-t7-shield-portable-ssd"
+  },
+  {
+   "sku": "VT-STO-002",
+   "path": "/shop/samsung-980-pro-pcie-4-0-nvme-m-2-ssd"
+  },
+  {
+   "sku": "VT-STO-003",
+   "path": "/shop/wd-black-sn850x-nvme-m-2-ssd"
+  },
+  {
+   "sku": "VT-STO-004",
+   "path": "/shop/sandisk-extreme-portable-ssd-v2"
+  },
+  {
+   "sku": "VT-STO-005",
+   "path": "/shop/crucial-mx500-2-5-sata-ssd"
+  },
+  {
+   "sku": "VT-STO-006",
+   "path": "/shop/sandisk-ultra-flair-usb-3-0-flash-drive"
+  },
+  {
+   "sku": "VT-STO-007",
+   "path": "/shop/kingston-datatraveler-g4-usb-3-0-flash-drive"
+  },
+  {
+   "sku": "VT-TAB-001",
+   "path": "/shop/apple-ipad-air-m2"
+  },
+  {
+   "sku": "VT-TAB-002",
+   "path": "/shop/apple-ipad-10th-generation"
+  },
+  {
+   "sku": "VT-TAB-003",
+   "path": "/shop/apple-ipad-pro-11-m4"
+  },
+  {
+   "sku": "VT-TAB-004",
+   "path": "/shop/samsung-galaxy-tab-s9"
+  },
+  {
+   "sku": "VT-TAB-005",
+   "path": "/shop/samsung-galaxy-tab-a9"
+  },
+  {
+   "sku": "VT-TAB-006",
+   "path": "/shop/microsoft-surface-pro-9"
+  },
+  {
+   "sku": "VT-TAB-007",
+   "path": "/shop/amazon-kindle-paperwhite-11th-gen"
+  },
+  {
+   "sku": "VT-WEA-001",
+   "path": "/shop/apple-watch-series-8"
+  },
+  {
+   "sku": "VT-WEA-002",
+   "path": "/shop/apple-watch-ultra-2"
+  },
+  {
+   "sku": "VT-WEA-003",
+   "path": "/shop/samsung-galaxy-watch6"
+  },
+  {
+   "sku": "VT-WEA-004",
+   "path": "/shop/garmin-forerunner-265"
+  },
+  {
+   "sku": "VT-WEA-005",
+   "path": "/shop/fitbit-inspire-3"
+  },
+  {
+   "sku": "VT-WEA-006",
+   "path": "/shop/xiaomi-smart-band-8"
+  },
+  {
+   "sku": "VT-WEA-007",
+   "path": "/shop/google-pixel-watch-2"
+  }
+ ]
+}

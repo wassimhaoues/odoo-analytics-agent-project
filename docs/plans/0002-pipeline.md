@@ -274,9 +274,12 @@ pipeline/
   grafana/  provisioning/{datasources,dashboards}/  dashboards/vela.json
   tests/    test_schema.py test_rules.py test_windows.py test_gateway.py test_daily.py
             test_catalog.py
-  fixtures/parity/{envelopes.jsonl, events.jsonl, expected.json}   read by pytest and Odoo tests
+  fixtures/parity/{events.jsonl, expected.json}   rule parity (phase C)
+addons/vela_analytics/tests/parity/envelopes.jsonl   validation parity, read by pytest and Odoo
+                              (in the addon: the Odoo container mounts only addons/)
 addons/vela_analytics/
-  services/validation.py      + envelope_errors(envelope) → reason | None    (phase A)
+  services/envelope.py        envelope_errors(envelope) → reason | None, byte-identical to
+                              pipeline/common/schema.py (CI); re-exported by validation.py (phase A)
   tests/test_parity.py        runs both fixtures                              (phase A / C)
 scripts/pipeline.sh            up <core|stream|full> | down | status | gen | batch | logs | reset
 ```

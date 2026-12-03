@@ -33,3 +33,9 @@ services:
 volumes:
   odoo-db-data:
   odoo-web-data:
+
+# Fixed network name, so pipeline/docker-compose.yml can join it from any clone folder
+# (plan 0002 §3). Changing it recreates the containers once; volumes are kept.
+networks:
+  default:
+    name: vela_net

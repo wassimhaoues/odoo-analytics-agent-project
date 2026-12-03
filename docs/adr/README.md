@@ -12,3 +12,4 @@
 | [0008](0008-specs-use-repo-names.md) | Specs adopt repo names (`vela_analytics`, `vela_ai_agent`, `vela.*` models, topic `vela.events.v1`); one event envelope | accepted |
 | [0009](0009-cash-on-delivery-only.md) | Cash on delivery only, 19% VAT on every product, cookie bar + content pages, tracking area `page` | accepted |
 | [0010](0010-tracker-architecture.md) | Tracker: outbox + HTTP bridge to Kafka, cookie-bar consent with in-memory hold, session cookie + hashed visitor, server-only trusted events | accepted |
+| [0011](0011-pipeline-architecture.md) | Pipeline: Kafka → Spark → HDFS on `vela_net`, one FastAPI gateway (bridge, snapshot API, pusher), shared envelope validator, Spark-only dedup, results pushed to an Odoo controller | accepted |

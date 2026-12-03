@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# =============================================================================
+# The big-data pipeline (plan docs/plans/0002-pipeline.md), on demand.
+#
+#   ./scripts/pipeline.sh up core        kafka + gateway (≈ 1.2 GB RAM)
+#   ./scripts/pipeline.sh down           stop and remove the containers, keep the data
+#   ./scripts/pipeline.sh status         containers, gateway health, topic offsets
+#   ./scripts/pipeline.sh gen <args>     synthetic traffic, e.g. gen checkout_error_spike --seed 1
+#   ./scripts/pipeline.sh logs [svc]     follow logs
+#   ./scripts/pipeline.sh reset          delete the pipeline volumes (asks first)
+#
+# `up` also keeps the secrets in sync (plan §10): creates pipeline/.env with random tokens,
+# and makes VELA_BRIDGE_TOKEN / VELA_PIPELINE_TOKEN equal in .env and pipeline/.env.
+# Values are never printed.
+# =============================================================================
+set -euo pipefail
+cd "$(dirname "$0")/.." || exit 1
+
+ROOT_ENV=.env
+PIPE_ENV=pipeline/.env
+TOPIC=vela.events.v1
+SHARED_KEYS="VELA_BRIDGE_TOKEN VELA_PIPELINE_TOKEN"
+
+dc() { docker compose --project-directory pipeline -f pipeline/docker-compose.yml "$@"; }
+say() { printf '\033[1m==> %s\033[0m\n' "$*"; }
+die() { echo "pipeline.sh: $*" >&2; exit 1; }
+
+get_key() { grep -E "^$2=" "$1" 2>/dev/null | tail -n1 | cut -d= -f2- || true; }
+usable() { [ -n "$1" ] && [ "$1" != "change-me" ]; }
+set_key() {  # file key value: replace the line, or append it
+  local file=$1 key=$2 value=$3 tmp
+  tmp="$(mktemp)"
+  if grep -qE "^$key=" "$file"; then
+    awk -v k="$key" -v v="$value" 'BEGIN{FS=OFS="="} $1==k{$0=k"="v} {print}' "$file" > "$tmp"
+  else
+    cat "$file" > "$tmp"; printf '%s=%s\n' "$key" "$value" >> "$tmp"
+  fi
+  cat "$tmp" > "$file"; rm -f "$tmp"
+}
+
+sync_env() {
+  [ -f "$ROOT_ENV" ] || die "no .env: run ./scripts/setup.sh first"
+  if [ ! -f "$PIPE_ENV" ]; then
+    say "Creating $PIPE_ENV (random tokens)"
+    sed -e "s/^VELA_SNAPSHOT_TOKEN=.*/VELA_SNAPSHOT_TOKEN=$(openssl rand -hex 24)/" \
+      pipeline/.env.example > "$PIPE_ENV"
+    chmod 600 "$PIPE_ENV"
+  fi
+  local root_changed=0 key rv pv want
+  for key in $SHARED_KEYS; do
+    rv="$(get_key "$ROOT_ENV" "$key")"; pv="$(get_key "$PIPE_ENV" "$key")"
+    if usable "$rv"; then want=$rv
+    elif usable "$pv"; then want=$pv
+    else want="$(openssl rand -hex 24)"; fi
+    if [ "$rv" != "$want" ]; then set_key "$ROOT_ENV" "$key" "$want"; root_changed=1; fi
+    [ "$pv" = "$want" ] || set_key "$PIPE_ENV" "$key" "$want"
+  done
+  if [ "$root_changed" = 1 ]; then
+    say "Tokens written to .env: run 'docker compose up -d odoo' so Odoo reads them"
+  fi
+}
+
+need_network() {
+  docker network inspect vela_net >/dev/null 2>&1 \
+    || die "network vela_net missing: run 'docker compose up -d' in the repo root first"
+}
+
+topic_offsets() {
+  dc exec -T kafka /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server localhost:9092 \
+    --topic "$TOPIC" 2>/dev/null || echo "(kafka not running)"
+}
+
+cmd="${1:-}"; shift || true
+case "$cmd" in
+  up)
+    profile="${1:-core}"
+    case "$profile" in
+      core) ;;
+      stream|full) die "profile '$profile' arrives with phase B/C of plan 0002" ;;
+      *) die "unknown profile '$profile' (core)" ;;
+    esac
+    sync_env
+    need_network
+    say "Starting profile $profile"
+    dc --profile "$profile" up -d --build --wait
+    say "Topic $TOPIC (3 partitions, 7 days)"
+    dc exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 \
+      --create --if-not-exists --topic "$TOPIC" --partitions 3 --replication-factor 1 \
+      --config retention.ms=604800000 >/dev/null
+    say "Ready. Gateway: http://127.0.0.1:$(get_key "$PIPE_ENV" GATEWAY_PORT)/v1/health"
+    echo "Odoo sends events here only in bridge mode: VELA_DELIVERY_MODE=bridge in .env,"
+    echo "then 'docker compose up -d odoo'. Default local mode keeps events in Odoo."
+    ;;
+  down)
+    dc --profile core --profile stream --profile full --profile tools down
+    ;;
+  status)
+    dc --profile core --profile stream --profile full ps -a
+    port="$(get_key "$PIPE_ENV" GATEWAY_PORT)"
+    printf 'gateway health: '; curl -fsS "http://127.0.0.1:${port:-8090}/v1/health" || echo "down"
+    echo; echo "topic offsets ($TOPIC partition:end):"; topic_offsets
+    ;;
+  gen)
+    [ -f "$PIPE_ENV" ] || die "run '$0 up core' first"
+    dc --profile tools run --rm --build generator "$@"
+    ;;
+  logs)
+    dc --profile core --profile stream --profile full logs -f --tail=100 "$@"
+    ;;
+  reset)
+    read -r -p "Delete ALL pipeline data (Kafka topic, later HDFS and analytics-db)? Type 'reset': " ok
+    [ "$ok" = "reset" ] || die "cancelled"
+    dc --profile core --profile stream --profile full --profile tools down --volumes
+    ;;
+  *)
+    sed -n '3,14p' "$0"; exit 1 ;;
+esac

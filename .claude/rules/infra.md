@@ -24,5 +24,12 @@ All commands run from the repo root.
 - `vela_analytics` → Kafka: `VELA_DELIVERY_MODE` (`local` default | `bridge`), `VELA_BRIDGE_URL`,
   `VELA_BRIDGE_TOKEN` in `.env`, passed to the Odoo container by docker-compose. After changing
   them: `docker compose up -d odoo` (recreates the container; restart alone keeps old env).
-- Step 3 services (Kafka, Spark, HDFS) go in `pipeline/docker-compose.yml` with their own
-  `.env` keys, joined to the Odoo network. Mind RAM: start only what a task needs.
+- Step 3 services (Kafka, Spark, HDFS) go in `pipeline/docker-compose.yml` (project
+  `vela-pipeline`) with their own `pipeline/.env`, joined to the Odoo network **`vela_net`**
+  (fixed name in the root compose file). Run them with `./scripts/pipeline.sh up core|down|status|gen|logs`;
+  `up` syncs `VELA_BRIDGE_TOKEN` / `VELA_PIPELINE_TOKEN` between both `.env` files. Mind RAM:
+  start only the profile a task needs. Never `down -v` there either: `pipeline.sh reset` asks first.
+- Odoo reaches the gateway at `http://gateway:8000`; the host at `127.0.0.1:8090`. Kafka has
+  no host port (`docker compose --project-directory pipeline -f pipeline/docker-compose.yml exec kafka …`).
+- Network change: `docker compose up -d` alone does not move running containers to a new
+  network; use `docker compose up -d --force-recreate` (volumes are kept).

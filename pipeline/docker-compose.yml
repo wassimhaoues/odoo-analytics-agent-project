@@ -1,0 +1,73 @@
+# Big-data pipeline (plan docs/plans/0002-pipeline.md). Start through scripts/pipeline.sh:
+#   ./scripts/pipeline.sh up core      kafka + gateway (phase A)
+# Joins the Odoo network vela_net (declared in the root docker-compose.yml).
+# Never `down -v`: scripts/pipeline.sh reset is the confirmed way to wipe pipeline data.
+name: vela-pipeline
+
+services:
+  kafka:
+    image: apache/kafka:4.3.2@sha256:852a0d49fc4e656b022e7f23785411802c9a088c78a7c5e39f33969de9c227a7
+    profiles: [core, stream, full]
+    restart: unless-stopped
+    mem_limit: 1g
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      # single broker: replication 1, or acks=all + idempotent producers fail (plan §3)
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_MIN_INSYNC_REPLICAS: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"   # pipeline.sh creates vela.events.v1
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: -Xmx512m -Xms512m
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z localhost 9092"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    # no host port: clients run on vela_net (gateway, generator, Spark)
+
+  gateway:
+    build:
+      context: .
+      dockerfile: gateway/Dockerfile
+    image: vela-pipeline/gateway:dev
+    profiles: [core, stream, full]
+    restart: unless-stopped
+    mem_limit: 128m
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      VELA_BRIDGE_TOKEN: ${VELA_BRIDGE_TOKEN:?run scripts/pipeline.sh up}
+      KAFKA_BOOTSTRAP: kafka:9092
+    ports:
+      - "127.0.0.1:${GATEWAY_PORT:-8090}:8000"
+
+  generator:  # one-off: scripts/pipeline.sh gen <scenario> [options]
+    build:
+      context: .
+      dockerfile: generator/Dockerfile
+    image: vela-pipeline/generator:dev
+    profiles: [tools]
+    mem_limit: 256m
+    environment:
+      KAFKA_BOOTSTRAP: kafka:9092
+      GATEWAY_URL: http://gateway:8000
+      VELA_BRIDGE_TOKEN: ${VELA_BRIDGE_TOKEN:?run scripts/pipeline.sh up}
+
+volumes:
+  kafka-data:
+
+networks:
+  default:
+    name: vela_net
+    external: true
