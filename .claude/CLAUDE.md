@@ -11,7 +11,7 @@ data platform. **Two developers** each run an identical store built from git
 |---|---|---|---|
 | 1 | Store: catalog + custom theme | `addons/vela_tech_catalog`, `addons/vela_theme` | catalog ✅ · theme: phase A ✅ (tokens, fonts, header, footer, logo) · B ✅ (homepage + motion) · C ✅ (shop, cards, filters, product page) · D ✅ (cart, checkout, empty states, cookie bar, dark mode) |
 | 2 | Analytics addon: who clicked/viewed what | `addons/vela_analytics` | plan `docs/plans/0001` · A ✅ (capture, consent, server events, outbox rows) · B ✅ (outbox cron → HTTP bridge, backoff, fake bridge) · C ✅ (5-min metrics, alerts, demo generator, settings) |
-| 3 | Big-data pipeline: Kafka → Spark → HDFS | `pipeline/` | planned |
+| 3 | Big-data pipeline: Kafka → Spark → HDFS | `pipeline/` | plan `docs/plans/0002` · A ✅ (vela_net, Kafka + gateway, generator, shared envelope validator, ADR 0011) · B Spark + HDFS · C windows, alerts, snapshot API · D daily job, push to Odoo |
 | 4 | AI agent addon (voice + text) that reads analytics and acts | `addons/vela_ai_agent` | planned |
 
 Specs from the owner are in `docs/specs/` (academic specs, text + PDF; names per ADR 0008:
@@ -28,10 +28,11 @@ addons/              our Odoo addons, mounted at /mnt/extra-addons
   vela_tech_catalog/   demo catalog loader: JSON in data/catalog → products, variants, stock…
   vela_analytics/      event tracking (endpoint, tracker.js, server hooks), outbox → Kafka bridge,
                        5-min metrics + alerts, demo generator (ADR 0010, plan docs/plans/0001)
-pipeline/            Kafka / Spark / Hadoop (step 3)
-.github/workflows/   ci.yml: lint · secret scan · store built from scratch + browser checks
+pipeline/            step 3 (own compose project, network vela_net): gateway/ (FastAPI bridge),
+                     common/schema.py (= vela_analytics/services/envelope.py), generator/, tests/
+.github/workflows/   ci.yml: lint · secret scan · pipeline pytest · store from scratch + browser checks · report.yml
 scripts/             setup.sh (bootstrap) · update.sh (after pull) · drift.sh (DB vs git) · ci/
-                     backup.sh · restore.sh · screenshot.sh · analytics_demo.sh · report.sh · report/ · catalog/
+                     backup.sh · restore.sh · screenshot.sh · analytics_demo.sh · pipeline.sh · report.sh · report/ · catalog/
 docs/                adr/, specs/, plans/
 report/              academic report (LaTeX, ITBS template): rapport.tex, chapters/, references.bib,
                      evidence.md. Build: scripts/report.sh. Skill: academic-report

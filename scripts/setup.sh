@@ -28,7 +28,8 @@ if [ ! -f .env ]; then
   fi
   say "Creating .env (random DB password)"
   sed -e "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(openssl rand -hex 16)/" \
-      -e "s/^VELA_BRIDGE_TOKEN=.*/VELA_BRIDGE_TOKEN=$(openssl rand -hex 24)/" .env.example > .env
+      -e "s/^VELA_BRIDGE_TOKEN=.*/VELA_BRIDGE_TOKEN=$(openssl rand -hex 24)/" \
+      -e "s/^VELA_PIPELINE_TOKEN=.*/VELA_PIPELINE_TOKEN=$(openssl rand -hex 24)/" .env.example > .env
 fi
 if [ ! -f config/odoo.conf ]; then
   say "Creating config/odoo.conf (random master password)"

@@ -34,7 +34,7 @@ jobs:
       - name: Ruff (Python lint)
         run: |
           pip install --quiet --only-binary :all: "ruff==${RUFF_VERSION}"   # wheels only: no setup.py runs
-          ruff check --output-format=github addons scripts .claude/hooks
+          ruff check --output-format=github addons scripts pipeline .claude/hooks
 
       - name: Static checks (XML, JSON, Python syntax, manifests, vela_setup depends)
         run: python3 scripts/ci/static_checks.py
@@ -57,10 +57,30 @@ jobs:
       - name: Workflow files (actionlint)
         run: docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.7 -no-color
 
-      - name: docker-compose.yml is valid
+      - name: docker-compose.yml is valid (store and pipeline)
         run: |
           cp .env.example .env
           docker compose config --quiet
+          cp pipeline/.env.example pipeline/.env
+          docker compose -f pipeline/docker-compose.yml --profile core --profile tools config --quiet
+
+  # ---------------------------------------------------------------------------
+  pipeline:
+    name: Pipeline unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install (pinned, wheels only)
+        run: pip install --quiet --only-binary ":all:" -r pipeline/requirements-dev.txt
+
+      - name: pytest (schema parity with Odoo, gateway contract, generator, catalog.json fresh)
+        run: python -m pytest -q pipeline/tests
 
   # ---------------------------------------------------------------------------
   secrets:

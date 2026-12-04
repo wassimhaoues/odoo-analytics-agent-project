@@ -12,6 +12,8 @@ from collections import deque
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
 
+from .envelope import envelope_errors  # noqa: F401  (full-envelope check, plan 0002 P13)
+
 SCHEMA_VERSION = 1
 MAX_BODY_BYTES = 32 * 1024
 MAX_BATCH = 50
