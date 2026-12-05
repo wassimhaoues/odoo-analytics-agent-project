@@ -26,10 +26,15 @@ All commands run from the repo root.
   them: `docker compose up -d odoo` (recreates the container; restart alone keeps old env).
 - Step 3 services (Kafka, Spark, HDFS) go in `pipeline/docker-compose.yml` (project
   `vela-pipeline`) with their own `pipeline/.env`, joined to the Odoo network **`vela_net`**
-  (fixed name in the root compose file). Run them with `./scripts/pipeline.sh up core|down|status|gen|logs`;
+  (fixed name in the root compose file). Run them with `./scripts/pipeline.sh up core|full`, `down|status|gen|logs`;
   `up` syncs `VELA_BRIDGE_TOKEN` / `VELA_PIPELINE_TOKEN` between both `.env` files. Mind RAM:
   start only the profile a task needs. Never `down -v` there either: `pipeline.sh reset` asks first.
 - Odoo reaches the gateway at `http://gateway:8000`; the host at `127.0.0.1:8090`. Kafka has
   no host port (`docker compose --project-directory pipeline -f pipeline/docker-compose.yml exec kafka …`).
+- Profile `full` (phase B): HDFS NameNode/DataNode (`apache/hadoop:3.5.0`, volumes `hdfs-name`,
+  `hdfs-data`), Spark master/worker and the `stream` job (our image `pipeline/spark/`). UIs on
+  127.0.0.1: NameNode 9870, Spark master 8080, job 4040. HDFS shell:
+  `docker compose --project-directory pipeline -f pipeline/docker-compose.yml exec namenode hdfs dfs -ls /vela`.
+  Replication is 1 (one DataNode); Spark sets it as the writer (`spark.hadoop.dfs.replication`).
 - Network change: `docker compose up -d` alone does not move running containers to a new
   network; use `docker compose up -d --force-recreate` (volumes are kept).
