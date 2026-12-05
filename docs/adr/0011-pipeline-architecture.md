@@ -13,7 +13,7 @@ Odoo pulls. The tracker already delivers events through an HTTP bridge (ADR 0010
 ## Decision
 - **Stack** in `pipeline/` (own compose project `vela-pipeline`, on demand through
   `scripts/pipeline.sh`, memory limit per container): official Apache images (Kafka 4.3 KRaft,
-  Spark 4.3, Hadoop 3.4), PySpark jobs, Parquet on HDFS, serving tables in an own Postgres
+  Spark 4.3, Hadoop 3.5: the HDFS client version bundled with Spark 4.3), PySpark jobs, Parquet on HDFS, serving tables in an own Postgres
   (`analytics-db`), never Odoo's database.
 - **One network** `vela_net`, a fixed name declared by the root compose file, so the pipeline
   joins it from any clone folder.

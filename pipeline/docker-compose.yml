@@ -1,8 +1,26 @@
 # Big-data pipeline (plan docs/plans/0002-pipeline.md). Start through scripts/pipeline.sh:
 #   ./scripts/pipeline.sh up core      kafka + gateway (phase A)
+#   ./scripts/pipeline.sh up full      + HDFS, Spark master/worker, streaming job (phase B)
 # Joins the Odoo network vela_net (declared in the root docker-compose.yml).
 # Never `down -v`: scripts/pipeline.sh reset is the confirmed way to wipe pipeline data.
 name: vela-pipeline
+
+x-hdfs-env: &hdfs-env  # written to core-site.xml / hdfs-site.xml by the image's envtoconf
+  CORE-SITE.XML_fs.defaultFS: hdfs://namenode:8020
+  HDFS-SITE.XML_dfs.namenode.rpc-address: namenode:8020
+  HDFS-SITE.XML_dfs.namenode.name.dir: /data/name
+  HDFS-SITE.XML_dfs.datanode.data.dir: /data/blocks
+  HDFS-SITE.XML_dfs.replication: "1"  # one DataNode: study setup, not HA (plan §15)
+  HADOOP_HEAPSIZE_MAX: 384m
+
+x-spark: &spark
+  build:
+    context: .
+    dockerfile: spark/Dockerfile
+    target: runtime
+  image: vela-pipeline/spark:dev
+  profiles: [full]
+  restart: unless-stopped
 
 services:
   kafka:
@@ -52,6 +70,108 @@ services:
     ports:
       - "127.0.0.1:${GATEWAY_PORT:-8090}:8000"
 
+  namenode:
+    build:
+      context: .
+      dockerfile: hdfs/Dockerfile
+    image: vela-pipeline/hdfs:dev
+    profiles: [full]
+    restart: unless-stopped
+    mem_limit: 768m
+    command: ["hdfs", "namenode"]
+    environment:
+      <<: *hdfs-env
+      ENSURE_NAMENODE_DIR: /data/name  # the image formats a new NameNode once, when missing
+    volumes:
+      - hdfs-name:/data
+    ports:
+      - "127.0.0.1:9870:9870"  # NameNode UI: browse /vela
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z namenode 8020"]  # binds to its network address, not localhost
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  datanode:
+    image: vela-pipeline/hdfs:dev
+    profiles: [full]
+    restart: unless-stopped
+    mem_limit: 768m
+    command: ["hdfs", "datanode"]
+    environment: *hdfs-env
+    volumes:
+      - hdfs-data:/data
+    depends_on:
+      namenode:
+        condition: service_healthy
+
+  hdfs-init:  # one-off on every `up full`: /vela/{clean,quarantine,checkpoints} owned by spark
+    image: vela-pipeline/hdfs:dev
+    profiles: [full]
+    mem_limit: 512m
+    environment: *hdfs-env
+    command:
+      - bash
+      - -c
+      - >-
+        hdfs dfsadmin -safemode wait &&
+        hdfs dfs -mkdir -p /vela/clean /vela/quarantine /vela/checkpoints &&
+        hdfs dfs -chown spark /vela /vela/clean /vela/quarantine /vela/checkpoints
+    depends_on:
+      namenode:
+        condition: service_healthy
+      datanode:
+        condition: service_started
+
+  spark-master:
+    <<: *spark
+    mem_limit: 512m
+    command: ["/opt/spark/bin/spark-class", "org.apache.spark.deploy.master.Master", "--host", "spark-master"]
+    environment:
+      SPARK_DAEMON_MEMORY: 384m
+    ports:
+      - "127.0.0.1:8080:8080"  # Spark master UI
+
+  spark-worker:
+    <<: *spark
+    mem_limit: 2g  # 1 GB executor + overhead + worker JVM
+    command: ["/opt/spark/bin/spark-class", "org.apache.spark.deploy.worker.Worker",
+              "spark://spark-master:7077", "--cores", "2", "--memory", "1g"]
+    environment:
+      SPARK_DAEMON_MEMORY: 256m
+    depends_on:
+      - spark-master
+
+  stream:  # driver of pipeline/spark/stream.py (client mode; executors run on spark-worker)
+    <<: *spark
+    mem_limit: 1g
+    command:
+      - /opt/spark/bin/spark-submit
+      - --master=spark://spark-master:7077
+      - --driver-memory=512m
+      - --conf=spark.driver.host=stream
+      - --conf=spark.driver.bindAddress=0.0.0.0
+      - --conf=spark.driver.port=7078
+      - --conf=spark.blockManager.port=7079
+      - --conf=spark.executor.memory=1g
+      - --conf=spark.cores.max=2
+      - --conf=spark.sql.shuffle.partitions=6
+      - --conf=spark.sql.session.timeZone=UTC
+      - --conf=spark.hadoop.dfs.replication=1  # the writer sets it; default 3 > one DataNode
+      - /opt/vela/spark/stream.py
+    environment:
+      VELA_STORAGE: hdfs
+      KAFKA_BOOTSTRAP: kafka:9092
+    ports:
+      - "127.0.0.1:4040:4040"  # Spark UI of the streaming job
+    depends_on:
+      kafka:
+        condition: service_healthy
+      spark-worker:
+        condition: service_started
+      hdfs-init:
+        condition: service_completed_successfully
+
   generator:  # one-off: scripts/pipeline.sh gen <scenario> [options]
     build:
       context: .
@@ -66,6 +186,8 @@ services:
 
 volumes:
   kafka-data:
+  hdfs-name:
+  hdfs-data:
 
 networks:
   default:

@@ -51,13 +51,15 @@ def _matches(regex, value, limit=255):
 
 
 def _valid_ts(value):
+    # Checked by hand, not with datetime.fromisoformat: Python 3.10 (the Spark image) rejects
+    # 1, 2, 4 or 5 fraction digits that 3.11+ (Odoo, gateway) accepts. Same answer on both.
     if not isinstance(value, str) or not TS_RE.match(value):
         return False
     try:
-        datetime.fromisoformat(value.replace("Z", "+00:00"))
+        datetime(*(int(value[a:b]) for a, b in ((0, 4), (5, 7), (8, 10), (11, 13), (14, 16), (17, 19))))
     except ValueError:
         return False
-    return True
+    return value.endswith("Z") or (int(value[-5:-3]) < 24 and int(value[-2:]) < 60)
 
 
 def _valid_page(value):

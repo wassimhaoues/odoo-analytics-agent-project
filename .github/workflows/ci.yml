@@ -62,7 +62,7 @@ jobs:
           cp .env.example .env
           docker compose config --quiet
           cp pipeline/.env.example pipeline/.env
-          docker compose -f pipeline/docker-compose.yml --profile core --profile tools config --quiet
+          docker compose -f pipeline/docker-compose.yml --profile core --profile full --profile tools config --quiet
 
   # ---------------------------------------------------------------------------
   pipeline:
@@ -81,6 +81,24 @@ jobs:
 
       - name: pytest (schema parity with Odoo, gateway contract, generator, catalog.json fresh)
         run: python -m pytest -q pipeline/tests
+
+  # ---------------------------------------------------------------------------
+  spark:
+    name: Spark tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # PySpark has no wheel on PyPI: the tests run in our Spark image (pinned base,
+      # checksummed jars), i.e. the same Python 3.10 + Spark 4.3 as the `stream` job
+      - name: Build the Spark image (target test)
+        run: docker build --quiet --target test -f pipeline/spark/Dockerfile -t vela-pipeline/spark:test pipeline
+
+      - name: pytest in the Spark runtime (ingest job, schema parity on Python 3.10)
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" -w /repo/pipeline vela-pipeline/spark:test \
+            python3 -m pytest -q -p no:cacheprovider tests/test_stream.py tests/test_schema.py
 
   # ---------------------------------------------------------------------------
   secrets:

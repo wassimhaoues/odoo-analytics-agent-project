@@ -3,8 +3,9 @@
 # The big-data pipeline (plan docs/plans/0002-pipeline.md), on demand.
 #
 #   ./scripts/pipeline.sh up core        kafka + gateway (≈ 1.2 GB RAM)
+#   ./scripts/pipeline.sh up full        + HDFS, Spark, streaming job (≈ 6.5 GB RAM limits)
 #   ./scripts/pipeline.sh down           stop and remove the containers, keep the data
-#   ./scripts/pipeline.sh status         containers, gateway health, topic offsets
+#   ./scripts/pipeline.sh status         containers, gateway health, topic offsets, HDFS sizes
 #   ./scripts/pipeline.sh gen <args>     synthetic traffic, e.g. gen checkout_error_spike --seed 1
 #   ./scripts/pipeline.sh logs [svc]     follow logs
 #   ./scripts/pipeline.sh reset          delete the pipeline volumes (asks first)
@@ -75,9 +76,9 @@ case "$cmd" in
   up)
     profile="${1:-core}"
     case "$profile" in
-      core) ;;
-      stream|full) die "profile '$profile' arrives with phase B/C of plan 0002" ;;
-      *) die "unknown profile '$profile' (core)" ;;
+      core|full) ;;
+      stream) die "profile 'stream' arrives with phase C of plan 0002 (use core or full)" ;;
+      *) die "unknown profile '$profile' (core, full)" ;;
     esac
     sync_env
     need_network
@@ -88,6 +89,9 @@ case "$cmd" in
       --create --if-not-exists --topic "$TOPIC" --partitions 3 --replication-factor 1 \
       --config retention.ms=604800000 >/dev/null
     say "Ready. Gateway: http://127.0.0.1:$(get_key "$PIPE_ENV" GATEWAY_PORT)/v1/health"
+    if [ "$profile" = full ]; then
+      echo "HDFS: http://127.0.0.1:9870 · Spark master: http://127.0.0.1:8080 · job: http://127.0.0.1:4040"
+    fi
     echo "Odoo sends events here only in bridge mode: VELA_DELIVERY_MODE=bridge in .env,"
     echo "then 'docker compose up -d odoo'. Default local mode keeps events in Odoo."
     ;;
@@ -99,6 +103,9 @@ case "$cmd" in
     port="$(get_key "$PIPE_ENV" GATEWAY_PORT)"
     printf 'gateway health: '; curl -fsS "http://127.0.0.1:${port:-8090}/v1/health" || echo "down"
     echo; echo "topic offsets ($TOPIC partition:end):"; topic_offsets
+    if [ -n "$(dc --profile full ps -q namenode 2>/dev/null)" ]; then
+      echo "HDFS /vela (size, with replication):"; dc exec -T namenode hdfs dfs -du -h /vela
+    fi
     ;;
   gen)
     [ -f "$PIPE_ENV" ] || die "run '$0 up core' first"
@@ -113,5 +120,5 @@ case "$cmd" in
     dc --profile core --profile stream --profile full --profile tools down --volumes
     ;;
   *)
-    sed -n '3,14p' "$0"; exit 1 ;;
+    sed -n '3,15p' "$0"; exit 1 ;;
 esac
