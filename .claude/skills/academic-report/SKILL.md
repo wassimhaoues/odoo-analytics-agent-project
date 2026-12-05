@@ -62,7 +62,7 @@ scripts/report.sh             build → report/build/rapport.pdf (TeX Live TL202
 | File | Content | Sources |
 |---|---|---|
 | `ch1_state_of_the_art` | market solutions, research state of the art, technology comparison | ✅ drafted |
-| `ch2_requirements_architecture` | requirements (FR/BD/IN), architecture, contracts | specs 01–03, ADRs, plans |
+| `ch2_requirements_architecture` | requirements (FR/BD/IN), architecture, contracts | ✅ drafted |
 | `ch3_store_and_analytics` | store, `vela_analytics` (capture, consent, outbox, metrics, alerts) | plan 0001, ADR 0010, tests |
 | `ch4_pipeline` | Kafka, Spark, HDFS, serving, Odoo push | plan 0002, ADR 0011, benchmark report |
 | `ch5_ai_agent` | `vela_ai_agent` | plan 0003 (to come) |
