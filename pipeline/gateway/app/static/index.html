@@ -30,7 +30,7 @@
           border: 1px solid currentColor; }
   .ok { color: var(--state-success); } .warn { color: var(--state-warning); }
   .bad { color: var(--state-danger); } .muted { color: var(--text-muted); }
-  .toggle { display: inline-flex; border: 1px solid var(--border-subtle); border-radius: 8px;
+  .toggle { display: inline-flex; margin: 0; padding: 0; min-width: 0; border: 1px solid var(--border-subtle); border-radius: 8px;
             overflow: hidden; }
   .toggle button { font: 13px var(--mono); background: none; color: var(--text-muted);
                    border: 0; padding: 8px 16px; cursor: pointer; }
@@ -63,6 +63,8 @@
   .alert.high { border-left-color: var(--state-danger); }
   .alert p { margin: 4px 0 0; font: 13px var(--mono); color: var(--text-muted); }
   .empty { color: var(--text-muted); font-size: 14px; padding: 16px 0; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden;
+             clip-path: inset(50%); white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -70,10 +72,11 @@
   <header>
     <h1>Vela pipeline<small id="sub">Kafka → Spark → analytics-db, without Odoo</small></h1>
     <span id="status" class="pill muted">loading…</span>
-    <div class="toggle" role="group" aria-label="Dataset">
+    <fieldset class="toggle">
+      <legend class="sr-only">Dataset</legend>
       <button type="button" data-dataset="real" aria-pressed="true">real</button>
       <button type="button" data-dataset="demo" aria-pressed="false">demo</button>
-    </div>
+    </fieldset>
   </header>
 
   <section class="tiles" aria-label="Health">
@@ -84,7 +87,13 @@
   </section>
 
   <h2>Last hour, 5-minute windows (segment all)</h2>
-  <div class="wrap"><table id="windows"></table></div>
+  <div class="wrap"><table>
+    <thead><tr><th scope="col">window (UTC)</th><th scope="col">page views</th>
+      <th scope="col">product views</th><th scope="col">searches</th><th scope="col">0-result</th>
+      <th scope="col">add to cart</th><th scope="col">checkouts</th><th scope="col">errors</th>
+      <th scope="col">error ratio</th><th scope="col">orders</th></tr></thead>
+    <tbody id="windows"></tbody>
+  </table></div>
 
   <div class="grid2">
     <section><h2>Alerts, last 24 h</h2><div id="alerts"></div></section>
@@ -92,16 +101,18 @@
   </div>
 
   <h2>Streaming queries</h2>
-  <div class="wrap"><table id="queries"></table></div>
+  <div class="wrap"><table>
+    <thead><tr><th scope="col">query</th><th scope="col">state</th><th scope="col">batch</th>
+      <th scope="col">rows</th><th scope="col">rows/s</th><th scope="col">age</th></tr></thead>
+    <tbody id="queries"></tbody>
+  </table></div>
 </main>
-<script>
-"use strict";
+<script type="module">
+// same order as the windows table header
 const COLS = [
-  ["events.page_view", "page views"], ["events.product_view", "product views"],
-  ["events.search", "searches"], ["search_zero_results", "0-result"],
-  ["events.add_to_cart", "add to cart"], ["events.checkout_started", "checkouts"],
-  ["events.checkout_error", "errors"], ["checkout_error_ratio", "error ratio"],
-  ["events.order_confirmed", "orders"],
+  "events.page_view", "events.product_view", "events.search", "search_zero_results",
+  "events.add_to_cart", "events.checkout_started", "events.checkout_error",
+  "checkout_error_ratio", "events.order_confirmed",
 ];
 let dataset = "real";
 const $ = (id) => document.getElementById(id);
@@ -113,14 +124,16 @@ function el(tag, text, cls) {
   if (cls) node.className = cls;
   return node;
 }
-function row(cells, tag = "td") {
+function row(cells) {
   const tr = el("tr");
-  cells.forEach((c) => tr.append(el(tag, c)));
+  cells.forEach((c) => tr.append(el("td", c)));
   return tr;
 }
 function age(s) {
   if (s === null || s === undefined) return "–";
-  return s < 120 ? `${s} s` : s < 7200 ? `${Math.round(s / 60)} min` : `${Math.round(s / 3600)} h`;
+  if (s < 120) return `${s} s`;
+  if (s < 7200) return `${Math.round(s / 60)} min`;
+  return `${Math.round(s / 3600)} h`;
 }
 
 function renderHealth(h) {
@@ -139,7 +152,7 @@ function renderHealth(h) {
   $("t-q-label").textContent = h.quarantine
     ? `Quarantined since ${hhmm(h.quarantine.since)} UTC` : "Quarantined records";
   const q = $("queries");
-  q.replaceChildren(row(["query", "state", "batch", "rows", "rows/s", "age"], "th"));
+  q.replaceChildren();
   for (const [name, s] of Object.entries(h.queries).sort()) {
     q.append(row([name, s.kind + (s.error ? " (error)" : ""), s.batch ?? "–",
                   s.input_rows ?? "–", s.rows_per_s ?? "–", age(s.age_s)]));
@@ -153,13 +166,15 @@ function renderWindows(metrics) {
     byWindow.get(m.window_start)[m.metric_key] = m;
   }
   const t = $("windows");
-  t.replaceChildren(row(["window (UTC)", ...COLS.map((c) => c[1])], "th"));
+  t.replaceChildren();
   if (!byWindow.size) {
-    t.append(row(["no windows yet: send traffic (pipeline.sh gen normal)"]));
+    const empty = row(["no windows yet: send traffic (pipeline.sh gen normal)"]);
+    empty.firstChild.colSpan = COLS.length + 1;
+    t.append(empty);
     return;
   }
   for (const [ws, keys] of [...byWindow].reverse()) {
-    t.append(row([hhmm(ws), ...COLS.map(([k]) => {
+    t.append(row([hhmm(ws), ...COLS.map((k) => {
       const m = keys[k];
       if (!m) return "0";
       return k === "checkout_error_ratio"
@@ -208,6 +223,7 @@ async function refresh() {
     renderAlerts(data.alerts);
     renderProducts(data.products);
   } catch (err) {
+    console.warn("viewer refresh failed", err);
     $("status").textContent = "gateway unreachable";
     $("status").className = "pill bad";
   }
@@ -218,7 +234,7 @@ document.querySelectorAll("[data-dataset]").forEach((b) => b.addEventListener("c
   document.querySelectorAll("[data-dataset]").forEach((o) => o.setAttribute("aria-pressed", String(o === b)));
   refresh();
 }));
-refresh();
+await refresh();
 setInterval(refresh, 15000);
 </script>
 </body>

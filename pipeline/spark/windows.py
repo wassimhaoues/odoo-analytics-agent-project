@@ -26,10 +26,10 @@ def contributions(events):
     event, device, source = F.col("event"), F.col("device"), F.col("source")
     lit = F.lit
     by_device = [lit("all"), F.when(device.isNotNull(), F.concat(lit("device:"), device))]
-    items = [_row(F.concat(lit("events."), event), lit("all")),
-             F.when(device.isNotNull(), _row(F.concat(lit("events."), event), by_device[1])),
-             F.when(source.isNotNull(),
-                    _row(F.concat(lit("events."), event), F.concat(lit("source:"), source)))]
+    count_key = F.concat(lit("events."), event)
+    items = [_row(count_key, lit("all")),
+             F.when(device.isNotNull(), _row(count_key, by_device[1])),
+             F.when(source.isNotNull(), _row(count_key, F.concat(lit("source:"), source)))]
     for segment in by_device:
         items.append(F.when((event == "checkout_started") & segment.isNotNull(),
                             _row(lit("checkout_error_ratio"), segment, 0.0, 1.0)))

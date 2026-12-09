@@ -57,6 +57,71 @@ def lag_of(end_offsets, processed):
                for p, (low, high) in end_offsets.items())
 
 
+async def _read_batch(request):
+    """The request's event list, or an error response (413 too large, 400 malformed)."""
+    if int(request.headers.get("content-length") or 0) > MAX_BODY_BYTES:
+        return _error(413, "body larger than 1 MB")
+    body = bytearray()
+    async for chunk in request.stream():
+        body += chunk
+        if len(body) > MAX_BODY_BYTES:
+            return _error(413, "body larger than 1 MB")
+    try:
+        batch = json.loads(body)["events"]
+    except (ValueError, KeyError, TypeError):
+        return _error(400, "body must be {events: [1..500]}")
+    if not isinstance(batch, list) or not 0 < len(batch) <= MAX_EVENTS:
+        return _error(400, "body must be {events: [1..500]}")
+    return batch
+
+
+async def _ingest(request, sink):
+    """POST /v1/events after auth: validate each envelope, write the valid ones to Kafka."""
+    batch = await _read_batch(request)
+    if not isinstance(batch, list):
+        return batch
+    results, valid = [], []
+    for envelope in batch:
+        reason = envelope_errors(envelope)
+        event_id = str(envelope.get("event_id", "")) if isinstance(envelope, dict) else ""
+        if reason:
+            results.append({"event_id": event_id, "status": "rejected", "error": reason})
+        else:
+            valid.append(envelope)
+            results.append({"event_id": event_id, "status": "accepted"})
+    if valid:
+        try:
+            await run_in_threadpool(sink.send, valid)
+        except SinkUnavailable as exc:
+            log.warning("batch of %s not written to Kafka: %s", len(valid), exc)
+            return _error(503, "kafka unavailable, retry later")
+    rejected = len(batch) - len(valid)
+    log.info("batch: %s accepted, %s rejected", len(valid), rejected)
+    return {"results": results}
+
+
+async def _health_body(sink, reader):
+    """(body of /v1/health, kafka up?): Kafka, analytics-db, heartbeat, staleness and lag."""
+    kafka = await run_in_threadpool(sink.ready)
+    body = {"kafka": "up" if kafka else "down", "analytics_db": "absent", "stale": None,
+            "heartbeat_age_s": None, "lag": None, "queries": {}, "last_window": {},
+            "quarantine": None, "odoo_push": None}  # odoo_push: phase D pusher
+    if reader is not None:
+        try:
+            body.update(await run_in_threadpool(reader.health), analytics_db="up")
+        except Unavailable:
+            body["analytics_db"] = "down"
+    if body["analytics_db"] != "up":
+        return body, kafka
+    ages = [q["age_s"] for q in body["queries"].values() if q.get("age_s") is not None]
+    body["heartbeat_age_s"] = min(ages) if ages else None
+    body["stale"] = not ages or min(ages) > STALE_AFTER_S
+    if kafka:
+        processed = body["queries"].get(LAG_QUERY, {}).get("offsets")
+        body["lag"] = lag_of(await run_in_threadpool(sink.end_offsets), processed)
+    return body, kafka
+
+
 def create_app(sink, token, reader=None, snapshot_token=None):
     if not token or token == PLACEHOLDER:
         raise RuntimeError("VELA_BRIDGE_TOKEN is not set: run scripts/pipeline.sh up")
@@ -69,38 +134,7 @@ def create_app(sink, token, reader=None, snapshot_token=None):
     async def events(request: Request):
         if not _authorized(request, expected):
             return _error(401, "bad token")
-        if int(request.headers.get("content-length") or 0) > MAX_BODY_BYTES:
-            return _error(413, "body larger than 1 MB")
-        body = bytearray()
-        async for chunk in request.stream():
-            body += chunk
-            if len(body) > MAX_BODY_BYTES:
-                return _error(413, "body larger than 1 MB")
-        try:
-            batch = json.loads(body)["events"]
-        except (ValueError, KeyError, TypeError):
-            return _error(400, "body must be {events: [1..500]}")
-        if not isinstance(batch, list) or not 0 < len(batch) <= MAX_EVENTS:
-            return _error(400, "body must be {events: [1..500]}")
-
-        results, valid = [], []
-        for envelope in batch:
-            reason = envelope_errors(envelope)
-            event_id = str(envelope.get("event_id", "")) if isinstance(envelope, dict) else ""
-            if reason:
-                results.append({"event_id": event_id, "status": "rejected", "error": reason})
-            else:
-                valid.append(envelope)
-                results.append({"event_id": event_id, "status": "accepted"})
-        if valid:
-            try:
-                await run_in_threadpool(sink.send, valid)
-            except SinkUnavailable as exc:
-                log.warning("batch of %s not written to Kafka: %s", len(valid), exc)
-                return _error(503, "kafka unavailable, retry later")
-        rejected = len(batch) - len(valid)
-        log.info("batch: %s accepted, %s rejected", len(valid), rejected)
-        return {"results": results}
+        return await _ingest(request, sink)
 
     async def snapshot(request, view, cols, after, dataset, key, limit):
         if not snapshot_ok or reader is None:
@@ -131,28 +165,9 @@ def create_app(sink, token, reader=None, snapshot_token=None):
                               limit: int = paging["limit"]):
         return await snapshot(request, "v_alert", ALERT_COLS, after, dataset, alert_type, limit)
 
-    async def health_body():
-        kafka = await run_in_threadpool(sink.ready)
-        body = {"kafka": "up" if kafka else "down", "analytics_db": "absent", "stale": None,
-                "heartbeat_age_s": None, "lag": None, "queries": {}, "last_window": {},
-                "quarantine": None, "odoo_push": None}  # odoo_push: phase D pusher
-        if reader is not None:
-            try:
-                body.update(await run_in_threadpool(reader.health), analytics_db="up")
-            except Unavailable:
-                body["analytics_db"] = "down"
-        ages = [q["age_s"] for q in body["queries"].values() if q.get("age_s") is not None]
-        if body["analytics_db"] == "up":
-            body["heartbeat_age_s"] = min(ages) if ages else None
-            body["stale"] = not ages or min(ages) > STALE_AFTER_S
-            if kafka:
-                processed = body["queries"].get(LAG_QUERY, {}).get("offsets")
-                body["lag"] = lag_of(await run_in_threadpool(sink.end_offsets), processed)
-        return body, kafka
-
     @app.get("/v1/health")
     async def health():
-        body, kafka = await health_body()
+        body, kafka = await _health_body(sink, reader)
         return JSONResponse(body, status_code=200 if kafka else 503)
 
     @app.get("/")
@@ -161,7 +176,7 @@ def create_app(sink, token, reader=None, snapshot_token=None):
 
     @app.get("/viewer/data")
     async def viewer_data(dataset: str = Query("real", pattern="^(real|demo)$")):
-        body, _kafka = await health_body()
+        body, _kafka = await _health_body(sink, reader)
         data = {"dataset": dataset, "health": body, "metrics": [], "products": [], "alerts": []}
         if body["analytics_db"] == "up":
             try:

@@ -11,7 +11,11 @@ set -euo pipefail
 cd "$(dirname "$0")/../.." || exit 1
 timeout_s=${1:-300}
 
-key() { grep -E "^$1=" pipeline/.env | tail -n1 | cut -d= -f2-; }
+key() {
+  local name=$1
+  grep -E "^${name}=" pipeline/.env | tail -n1 | cut -d= -f2-
+  return 0
+}
 
 ./scripts/pipeline.sh up stream
 port=$(key GATEWAY_PORT); base="http://127.0.0.1:${port:-8090}"
@@ -26,7 +30,7 @@ curl -fsS -H "Authorization: Bearer $(key VELA_BRIDGE_TOKEN)" -H 'Content-Type: 
 
 echo "==> waiting for events.page_view / source:ci_smoke in /v1/snapshot/metrics (≤ ${timeout_s}s)"
 deadline=$((SECONDS + timeout_s))
-while [ $SECONDS -lt $deadline ]; do
+while [[ $SECONDS -lt $deadline ]]; do
   if SNAP="$(key VELA_SNAPSHOT_TOKEN)" BASE="$base" python3 - <<'PY'
 import json, os, sys, urllib.request
 after, found = 0, False

@@ -96,10 +96,10 @@ case "$cmd" in
       --create --if-not-exists --topic "$TOPIC" --partitions 3 --replication-factor 1 \
       --config retention.ms=604800000 >/dev/null
     say "Ready. Gateway: http://127.0.0.1:$(get_key "$PIPE_ENV" GATEWAY_PORT)/v1/health"
-    if [ "$profile" != core ]; then
+    if [[ "$profile" != core ]]; then
       echo "Viewer: http://127.0.0.1:$(get_key "$PIPE_ENV" GATEWAY_PORT)/ · Spark master: http://127.0.0.1:8080 · job: http://127.0.0.1:4040"
     fi
-    [ "$profile" = full ] && echo "HDFS: http://127.0.0.1:9870"
+    if [[ "$profile" = full ]]; then echo "HDFS: http://127.0.0.1:9870"; fi
     echo "Odoo sends events here only in bridge mode: VELA_DELIVERY_MODE=bridge in .env,"
     echo "then 'docker compose up -d odoo'. Default local mode keeps events in Odoo."
     ;;
@@ -114,7 +114,7 @@ case "$cmd" in
     if [ -n "$(dc --profile full ps -q namenode 2>/dev/null)" ]; then
       echo "HDFS /vela (size, with replication):"; dc exec -T namenode hdfs dfs -du -h /vela
     fi
-    if [ -n "$(dc --profile stream ps -q analytics-db 2>/dev/null)" ]; then
+    if [[ -n "$(dc --profile stream ps -q analytics-db 2>/dev/null)" ]]; then
       echo "streaming queries (analytics-db v_health):"
       dc exec -T -e PGPASSWORD="$(get_key "$PIPE_ENV" API_READER_PASSWORD)" analytics-db \
         psql -h localhost -U api_reader -d analytics -c \
@@ -129,8 +129,8 @@ case "$cmd" in
     dc "${PROFILES[@]}" logs -f --tail=100 "$@"
     ;;
   sql)
-    [ -n "$(dc --profile stream ps -q analytics-db 2>/dev/null)" ] || die "analytics-db not running: '$0 up stream'"
-    tty=(); [ -t 0 ] || tty=(-T)
+    [[ -n "$(dc --profile stream ps -q analytics-db 2>/dev/null)" ]] || die "analytics-db not running: '$0 up stream'"
+    tty=(); [[ -t 0 ]] || tty=(-T)
     dc exec "${tty[@]}" -e PGPASSWORD="$(get_key "$PIPE_ENV" API_READER_PASSWORD)" analytics-db \
       psql -h localhost -U api_reader -d analytics "$@"
     ;;

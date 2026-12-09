@@ -63,7 +63,7 @@ class KafkaSink:
 
     def end_offsets(self):
         """{partition: (earliest, end)} of the topic, for the lag in /v1/health; None on error."""
-        from confluent_kafka import Consumer, TopicPartition
+        from confluent_kafka import Consumer, KafkaException, TopicPartition
 
         try:
             if self._offsets_client is None:
@@ -74,7 +74,7 @@ class KafkaSink:
             return {p: self._offsets_client.get_watermark_offsets(
                         TopicPartition(self.topic, p), timeout=3)
                     for p in meta.topics[self.topic].partitions}
-        except Exception:  # noqa: BLE001 - lag is informative: unknown, not an error
+        except (KafkaException, KeyError):  # lag is informative: unknown, not an error
             return None
 
     def ready(self):

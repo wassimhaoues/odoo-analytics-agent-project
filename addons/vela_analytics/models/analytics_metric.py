@@ -12,6 +12,23 @@ DATASETS = [("real", "Real"), ("demo", "Demo")]
 SOURCES = [("local", "Odoo (local)"), ("pipeline", "Spark pipeline")]
 
 
+def _count_events(groups, values):
+    """Event counts per segment (all, device:, source:) and the checkout error ratio per
+    segment (all, device: only, P20) from (event, device, source, count) groups."""
+    starts, errors = defaultdict(int), defaultdict(int)
+    for event, device, source, count in groups:
+        for segment in ("all", device and f"device:{device}"):
+            if segment:
+                values[(f"events.{event}", segment)][0] += count
+                starts[segment] += count if event == "checkout_started" else 0
+                errors[segment] += count if event == "checkout_error" else 0
+        if source:
+            values[(f"events.{event}", f"source:{source}")][0] += count
+    for segment in starts:
+        if starts[segment] or errors[segment]:
+            values[("checkout_error_ratio", segment)] = [errors[segment], starts[segment]]
+
+
 class VelaAnalyticsMetric(models.Model):
     """5-minute KPI windows (plan §9). Same shape as the pipeline's output, so
     vela_ai_agent reads one format whatever computed it (source)."""
@@ -73,21 +90,8 @@ class VelaAnalyticsMetric(models.Model):
         domain = [("occurred_at", ">=", window_start), ("occurred_at", "<", window_end),
                   ("is_synthetic", "=", dataset == "demo")]
         values = defaultdict(lambda: [0.0, 0.0])  # (key, segment) -> [numerator, denominator]
-        starts, errors = defaultdict(int), defaultdict(int)
-        groups = Event._read_group(domain, ["event", "device", "source"], ["__count"])
-        for event, device, source, count in groups:
-            for segment in ("all", device and f"device:{device}", source and f"source:{source}"):
-                if not segment:
-                    continue
-                values[(f"events.{event}", segment)][0] += count
-                if segment.startswith("source:"):  # source segments: event counts only (P20)
-                    continue
-                if event == "checkout_started":
-                    starts[segment] += count
-                elif event == "checkout_error":
-                    errors[segment] += count
-        for segment in set(starts) | set(errors):
-            values[("checkout_error_ratio", segment)] = [errors[segment], starts[segment]]
+        _count_events(Event._read_group(domain, ["event", "device", "source"], ["__count"]),
+                      values)
         for sku, count in Event._read_group(domain + [("event", "=", "add_to_cart"),
                                                       ("sku", "!=", False)],
                                             ["sku"], ["__count"]):

@@ -73,7 +73,8 @@ def test_never_answers_duplicate(client, sink):
                                      {"Authorization": TOKEN}])
 def test_bad_token_401(client, sink, headers):
     resp = client.post("/v1/events", json={"events": [envelope()]}, headers=headers)
-    assert resp.status_code == 401 and not sink.batches
+    assert resp.status_code == 401
+    assert not sink.batches
 
 
 @pytest.mark.parametrize("body", [b"not json", b"{}", b'{"events": []}', b'{"events": {}}',
@@ -104,7 +105,9 @@ def test_all_rejected_batch_does_not_touch_kafka(client, sink):
 
 def test_health(client, sink):
     body = client.get("/v1/health").json()
-    assert body["kafka"] == "up" and body["analytics_db"] == "absent" and body["lag"] is None
+    assert body["kafka"] == "up"
+    assert body["analytics_db"] == "absent"
+    assert body["lag"] is None
     sink.is_ready = False
     assert client.get("/v1/health").status_code == 503
 
@@ -174,9 +177,11 @@ def test_snapshot_needs_its_own_token(full):
 def test_snapshot_pages_by_change_seq(full, reader):
     first = full.get("/v1/snapshot/metrics?limit=2&dataset=real", headers=SNAP_AUTH).json()
     assert [r["change_seq"] for r in first["rows"]] == [1, 2]
-    assert first["next_after"] == 2 and first["more"] is True
+    assert first["next_after"] == 2
+    assert first["more"] is True
     last = full.get("/v1/snapshot/metrics?after=4&limit=2", headers=SNAP_AUTH).json()
-    assert [r["change_seq"] for r in last["rows"]] == [5] and last["more"] is False
+    assert [r["change_seq"] for r in last["rows"]] == [5]
+    assert last["more"] is False
     empty = full.get("/v1/snapshot/alerts?after=9", headers=SNAP_AUTH).json()
     assert empty == {"rows": [], "next_after": 9, "more": False}  # cursor stays put
     assert reader.calls[0] == ("v_metric", 0, 2, "real", None)
@@ -199,7 +204,8 @@ def test_snapshot_503_without_db_or_token(sink, reader):
 
 def test_health_heartbeat_lag_and_stale(full, reader):
     body = full.get("/v1/health").json()
-    assert body["analytics_db"] == "up" and body["stale"] is False
+    assert body["analytics_db"] == "up"
+    assert body["stale"] is False
     assert body["heartbeat_age_s"] == 4
     assert body["lag"] == 20 + 30 + 0  # p1: processed 10 < earliest 50 → from 50
     assert body["quarantine"]["rows"] == 2
@@ -208,21 +214,26 @@ def test_health_heartbeat_lag_and_stale(full, reader):
     assert full.get("/v1/health").json()["stale"] is True
     reader.down = True
     body = full.get("/v1/health").json()
-    assert body["analytics_db"] == "down" and body["lag"] is None
+    assert body["analytics_db"] == "down"
+    assert body["lag"] is None
 
 
 def test_lag_of():
     ends = {0: (0, 10), 1: (5, 9)}
     assert lag_of(ends, {"0": 4}) == 6 + 4  # partition 1 unseen: from its earliest offset
     assert lag_of(ends, {"0": 10, "1": 9}) == 0
-    assert lag_of(None, {"0": 1}) is None and lag_of(ends, None) is None
+    assert lag_of(None, {"0": 1}) is None
+    assert lag_of(ends, None) is None
 
 
 def test_viewer_page_and_data(full, reader):
     page = full.get("/")
-    assert page.status_code == 200 and "Vela pipeline" in page.text
+    assert page.status_code == 200
+    assert "Vela pipeline" in page.text
     data = full.get("/viewer/data?dataset=demo").json()
-    assert data["dataset"] == "demo" and data["metrics"] and data["health"]["kafka"] == "up"
+    assert data["dataset"] == "demo"
+    assert data["metrics"]
+    assert data["health"]["kafka"] == "up"
     reader.down = True
     assert full.get("/viewer/data").json()["metrics"] == []
     assert full.get("/viewer/data?dataset=x").status_code == 422
