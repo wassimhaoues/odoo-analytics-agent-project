@@ -62,7 +62,7 @@ jobs:
           cp .env.example .env
           docker compose config --quiet
           cp pipeline/.env.example pipeline/.env
-          docker compose -f pipeline/docker-compose.yml --profile core --profile full --profile tools config --quiet
+          docker compose -f pipeline/docker-compose.yml --profile core --profile stream --profile full --profile tools config --quiet
 
   # ---------------------------------------------------------------------------
   pipeline:
@@ -95,10 +95,31 @@ jobs:
       - name: Build the Spark image (target test)
         run: docker build --quiet --target test -f pipeline/spark/Dockerfile -t vela-pipeline/spark:test pipeline
 
-      - name: pytest in the Spark runtime (ingest job, schema parity on Python 3.10)
+      - name: pytest in the Spark runtime (ingest, windows + rule parity, schema parity on Python 3.10)
         run: |
           docker run --rm -v "$PWD:/repo:ro" -w /repo/pipeline vela-pipeline/spark:test \
-            python3 -m pytest -q -p no:cacheprovider tests/test_stream.py tests/test_schema.py
+            python3 -m pytest -q -p no:cacheprovider tests/test_stream.py tests/test_windows.py \
+            tests/test_schema.py tests/test_rules.py
+
+  # ---------------------------------------------------------------------------
+  pipeline-smoke:
+    name: Pipeline smoke (Kafka → Spark → analytics-db)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # profile stream without Odoo: the network the root compose file would create, and a
+      # root .env for pipeline.sh's token sync (placeholders replaced by random values)
+      - name: Prepare network and .env
+        run: docker network create vela_net && cp .env.example .env
+
+      - name: One event through the gateway, visible in /v1/snapshot/metrics
+        run: scripts/ci/pipeline_smoke.sh 300
+
+      - name: Logs on failure
+        if: failure()
+        run: docker compose --project-directory pipeline -f pipeline/docker-compose.yml --profile stream logs --no-color --tail=150
 
   # ---------------------------------------------------------------------------
   secrets:

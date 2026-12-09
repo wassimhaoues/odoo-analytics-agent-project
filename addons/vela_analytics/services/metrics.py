@@ -1,6 +1,11 @@
-"""Windows, baselines and alert rules for local metrics (plan §9). Pure functions.
+"""Windows, baselines and alert rules (plan 0001 §9, plan 0002 P13). Pure functions.
 
-Windows are 5-minute tumbling windows aligned on UTC clock time, like Spark's output.
+ONE definition, two byte-identical copies (CI fails if they differ):
+  addons/vela_analytics/services/metrics.py   (Odoo local metrics and alerts)
+  pipeline/common/rules.py                     (Spark, pipeline/spark/alerts.py)
+Both run the rule parity fixture addons/vela_analytics/tests/parity/events.jsonl.
+
+Windows are 5-minute tumbling windows aligned on UTC clock time. Standard library only.
 """
 from datetime import timedelta
 from statistics import fmean, pstdev

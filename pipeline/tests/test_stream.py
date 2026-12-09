@@ -11,23 +11,12 @@ import pytest
 pyspark = pytest.importorskip("pyspark")
 
 from conftest import REPO  # noqa: E402
-from pyspark.sql import SparkSession  # noqa: E402
 from pyspark.sql import functions as F  # noqa: E402
 from spark import stream  # noqa: E402
 
 FIXTURE = REPO / "addons" / "vela_analytics" / "tests" / "parity" / "envelopes.jsonl"
 CASES = [json.loads(line) for line in FIXTURE.read_text().splitlines() if line.strip()]
 INGESTED = datetime(2026, 11, 16, 9, 0, tzinfo=timezone.utc)  # noqa: UP017 (runs on Python 3.10)
-
-
-@pytest.fixture(scope="module")
-def spark():
-    session = (SparkSession.builder.master("local[2]").appName("vela-tests")
-               .config("spark.ui.enabled", "false")
-               .config("spark.sql.shuffle.partitions", "2")
-               .config("spark.sql.session.timeZone", "UTC").getOrCreate())
-    yield session
-    session.stop()
 
 
 def kafka_rows(spark, values):

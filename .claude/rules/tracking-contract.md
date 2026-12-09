@@ -115,7 +115,7 @@ Content-Type: application/json
 
 | `metric_key` | `segment` | `numerator` / `denominator` → `value` |
 |---|---|---|
-| `events.<event>` | `all`, `device:<device>` | count → count |
+| `events.<event>` | `all`, `device:<device>`, `source:<source>` | count → count |
 | `checkout_error_ratio` | `all`, `device:<device>` | checkout_error / checkout_started → ratio |
 | `add_to_cart` | `product:<sku>` | count → count |
 | `search_zero_results` | `all` | searches with 0 results → count |
@@ -123,6 +123,7 @@ Content-Type: application/json
 `vela.analytics.alert`: `checkout_error_spike`, `demand_spike`, `zero_result_search_spike`, one per
 (type, segment, window, source, dataset), with `measured`, `baseline`, `threshold`,
 `sample_size`, `detection_rule` and `evidence` (JSON numbers). Rules and defaults:
-`vela_analytics/services/metrics.py` (baseline = previous 12 windows). Event ratios are not
-session conversion rates (spec 02 §5).
+`vela_analytics/services/metrics.py` (baseline = previous 12 windows), byte-identical to
+`pipeline/common/rules.py`; `tests/parity/events.jsonl` → `expected.json` must hold on both
+sides. Event ratios are not session conversion rates (spec 02 §5).
 

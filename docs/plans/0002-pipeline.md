@@ -1,7 +1,7 @@
 # Plan 0002: the big-data pipeline (Kafka → Spark → HDFS)
 
-- Status: rev. 3 (decisions agreed 2026-11-26; Wassim's review of 2026-11-29 addressed, §16;
-  phase B as built, §14.1)
+- Status: rev. 4 (decisions agreed 2026-11-26; Wassim's review of 2026-11-29 addressed, §16;
+  phase B as built, §14.1; phase C as built, §14.2)
 - Spec: [docs/specs/02-big-data.md](../specs/02-big-data.md) (BD-01…06),
   [03-combined-architecture.md](../specs/03-combined-architecture.md) (snapshot API, fallback, IN-01…04)
 - Contracts: [.claude/rules/tracking-contract.md](../../.claude/rules/tracking-contract.md)
@@ -317,7 +317,7 @@ README, CLAUDE.md roadmap and repo map, infra/testing rules, `.env.example` upda
 | A | Root compose network `vela_net` (+ README/PR note: containers recreated once); `pipeline/docker-compose.yml` profile `core` (Kafka with single-broker settings, gateway bridge route); generator + `build_catalog.py`; `pipeline.sh` (profiles, `.env` sync §10, Kafka topic init); `common/schema.py` + Odoo `envelope_errors` + validation parity fixture; `.env.example` fixes; ADR 0011; CI unit job | BD-01, bridge contract with real Kafka |
 | B | Spark image (`core-site.xml`, jars), profile `full`, HDFS dirs/permissions, ingest query, clean + quarantine Parquet, `dirty_date`, checkpoints, `StreamingQueryListener` | BD-03 |
 | C | profile `stream`; windows query, `source:` segment (contract + Odoo local + Spark), rules + rule parity fixture, analytics-db tables/`change_seq`/views/roles, snapshot API, `/v1/health` + lag, viewer page, Grafana profile, CI smoke job | BD-02, BD-05 |
-| D | daily job + scheduler (dirty dates) + retention; gateway pusher + Odoo controller + heartbeat + `_snapshot`; outbox requeue + `pipeline.sh` outbox counts; replay/restart tests, benchmark report | BD-04, BD-06, IN-01…04 |
+| D | Grafana profile (moved from C, §14.2); daily job + scheduler (dirty dates) + retention; gateway pusher + Odoo controller + heartbeat + `_snapshot`; outbox requeue + `pipeline.sh` outbox counts; replay/restart tests, benchmark report | BD-04, BD-06, IN-01…04 |
 
 ### 14.1 Phase B as built (2026-12-05), and what moved
 
@@ -336,6 +336,42 @@ README, CLAUDE.md roadmap and repo map, infra/testing rules, `.env.example` upda
   (Spark image) rejects 1, 2, 4 or 5 fraction digits that 3.12 (Odoo, gateway) accepts.
   Five cases added to `envelopes.jsonl`.
 - **Spark tests run in the Spark image** (CI job "Spark tests"): PySpark 4.3 has no wheel on PyPI.
+
+### 14.2 Phase C as built (2026-12-08), and what moved
+
+- **Four queries** in `stream.py`: `ingest_clean`, `ingest_quarantine` (phase B), `windows`
+  (update mode, `foreachBatch` → `spark/serving.py`) and `dates` (`dirty_date`). Watermark 10 min
+  + `dropDuplicatesWithinWatermark(["event_id"])` before the windows: checked that a duplicate in
+  a later micro-batch is dropped and that update mode emits only changed windows.
+- **psycopg in the driver, not JDBC**: the rules are Python (`common/rules.py`), so `foreachBatch`
+  collects the changed metric rows (small: aggregates) and upserts them with psycopg; no
+  Postgres JDBC jar. Same for the listener.
+- **Alerts re-detected** for the touched windows **and** the stored windows up to 12 after them
+  (their baseline changed). Needed for parity: a late event in window *n* changes window *n+1*'s
+  baseline, which Odoo sees because it recomputes from the events.
+- **Rule parity**: fixture `events.jsonl` + `expected.json` in `addons/vela_analytics/tests/parity/`
+  (Odoo mounts only `addons/`). Numbers checked by hand (e.g. checkout baseline 12/330), compared
+  at 4 decimals (Odoo's float precision on alerts).
+- **`stream_health` keeps the latest record per query** (upsert), not one row per progress event:
+  heartbeat and lag only need the latest. Throughput and quarantine counts per hour go to
+  `ingest_hourly`, from each ingest query's `observe()` metric (rows **written**; `numInputRows`
+  counts every Kafka record read by each query).
+- **`db-init`** one-off service (like `hdfs-init`) applies `pipeline/sql/*.sql` and sets the role
+  passwords from `pipeline/.env` on every `up`, instead of `pipeline.sh`: CI and plain compose
+  get the same schema.
+- **Profile `stream`**: Parquet on the volume `vela-files`, mounted on `stream` **and**
+  `spark-worker` (executors write the files). `VELA_STORAGE` is set by `pipeline.sh` (`file` for
+  stream, `hdfs` for full).
+- **Viewer** reads `/viewer/data` (aggregates only, no token) instead of a token injected into
+  the HTML: the page would expose the token to anyone who can open it anyway, and the port is
+  bound to 127.0.0.1. The snapshot API keeps its token.
+- **Moved to phase D**: the Grafana profile (optional; the viewer and `pipeline.sh sql` already
+  cover BD-05), and the `odoo_push` part of `/v1/health` (it comes with the pusher).
+- **Checked live** (profile full, then stream): the windows query read the 39 123 events of the
+  topic in one batch, lag back to 0; `gen checkout_error_spike` → `checkout_error_spike` alerts
+  on the spike windows with their counts within one trigger (BD-02); viewer and SQL on the views
+  without Odoo (BD-05); one bad Kafka record → 1 quarantined row; `scripts/ci/pipeline_smoke.sh`
+  passes on profile stream (≈ 2.3 GB used).
 
 ## 15. Risks and open points
 

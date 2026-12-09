@@ -74,11 +74,14 @@ class VelaAnalyticsMetric(models.Model):
                   ("is_synthetic", "=", dataset == "demo")]
         values = defaultdict(lambda: [0.0, 0.0])  # (key, segment) -> [numerator, denominator]
         starts, errors = defaultdict(int), defaultdict(int)
-        for event, device, count in Event._read_group(domain, ["event", "device"], ["__count"]):
-            for segment in ("all", f"device:{device}" if device else None):
+        groups = Event._read_group(domain, ["event", "device", "source"], ["__count"])
+        for event, device, source, count in groups:
+            for segment in ("all", device and f"device:{device}", source and f"source:{source}"):
                 if not segment:
                     continue
                 values[(f"events.{event}", segment)][0] += count
+                if segment.startswith("source:"):  # source segments: event counts only (P20)
+                    continue
                 if event == "checkout_started":
                     starts[segment] += count
                 elif event == "checkout_error":

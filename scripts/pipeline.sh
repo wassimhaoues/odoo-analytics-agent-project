@@ -3,14 +3,17 @@
 # The big-data pipeline (plan docs/plans/0002-pipeline.md), on demand.
 #
 #   ./scripts/pipeline.sh up core        kafka + gateway (≈ 1.2 GB RAM)
-#   ./scripts/pipeline.sh up full        + HDFS, Spark, streaming job (≈ 6.5 GB RAM limits)
+#   ./scripts/pipeline.sh up stream      + analytics-db, Spark, streaming job; files on a volume (≈ 5 GB)
+#   ./scripts/pipeline.sh up full        stream + HDFS: files on HDFS (≈ 6.5 GB RAM limits)
 #   ./scripts/pipeline.sh down           stop and remove the containers, keep the data
 #   ./scripts/pipeline.sh status         containers, gateway health, topic offsets, HDFS sizes
 #   ./scripts/pipeline.sh gen <args>     synthetic traffic, e.g. gen checkout_error_spike --seed 1
 #   ./scripts/pipeline.sh logs [svc]     follow logs
+#   ./scripts/pipeline.sh sql [args]     psql on analytics-db (read-only role), e.g. sql -c 'table v_alert'
 #   ./scripts/pipeline.sh reset          delete the pipeline volumes (asks first)
 #
 # `up` also keeps the secrets in sync (plan §10): creates pipeline/.env with random tokens,
+# fills the pipeline-only secrets (snapshot token, analytics-db passwords) when missing,
 # and makes VELA_BRIDGE_TOKEN / VELA_PIPELINE_TOKEN equal in .env and pipeline/.env.
 # Values are never printed.
 # =============================================================================
@@ -21,6 +24,8 @@ ROOT_ENV=.env
 PIPE_ENV=pipeline/.env
 TOPIC=vela.events.v1
 SHARED_KEYS="VELA_BRIDGE_TOKEN VELA_PIPELINE_TOKEN"
+LOCAL_KEYS="VELA_SNAPSHOT_TOKEN ANALYTICS_DB_PASSWORD SPARK_WRITER_PASSWORD API_READER_PASSWORD"
+PROFILES=(--profile core --profile stream --profile full)
 
 dc() { docker compose --project-directory pipeline -f pipeline/docker-compose.yml "$@"; }
 say() { printf '\033[1m==> %s\033[0m\n' "$*"; }
@@ -43,11 +48,13 @@ sync_env() {
   [ -f "$ROOT_ENV" ] || die "no .env: run ./scripts/setup.sh first"
   if [ ! -f "$PIPE_ENV" ]; then
     say "Creating $PIPE_ENV (random tokens)"
-    sed -e "s/^VELA_SNAPSHOT_TOKEN=.*/VELA_SNAPSHOT_TOKEN=$(openssl rand -hex 24)/" \
-      pipeline/.env.example > "$PIPE_ENV"
+    cp pipeline/.env.example "$PIPE_ENV"
     chmod 600 "$PIPE_ENV"
   fi
   local root_changed=0 key rv pv want
+  for key in $LOCAL_KEYS; do  # hex only: safe inside the postgresql:// URLs of the compose file
+    usable "$(get_key "$PIPE_ENV" "$key")" || set_key "$PIPE_ENV" "$key" "$(openssl rand -hex 24)"
+  done
   for key in $SHARED_KEYS; do
     rv="$(get_key "$ROOT_ENV" "$key")"; pv="$(get_key "$PIPE_ENV" "$key")"
     if usable "$rv"; then want=$rv
@@ -76,9 +83,9 @@ case "$cmd" in
   up)
     profile="${1:-core}"
     case "$profile" in
-      core|full) ;;
-      stream) die "profile 'stream' arrives with phase C of plan 0002 (use core or full)" ;;
-      *) die "unknown profile '$profile' (core, full)" ;;
+      core|stream) export VELA_STORAGE=file ;;
+      full) export VELA_STORAGE=hdfs ;;
+      *) die "unknown profile '$profile' (core, stream, full)" ;;
     esac
     sync_env
     need_network
@@ -89,22 +96,29 @@ case "$cmd" in
       --create --if-not-exists --topic "$TOPIC" --partitions 3 --replication-factor 1 \
       --config retention.ms=604800000 >/dev/null
     say "Ready. Gateway: http://127.0.0.1:$(get_key "$PIPE_ENV" GATEWAY_PORT)/v1/health"
-    if [ "$profile" = full ]; then
-      echo "HDFS: http://127.0.0.1:9870 · Spark master: http://127.0.0.1:8080 · job: http://127.0.0.1:4040"
+    if [ "$profile" != core ]; then
+      echo "Viewer: http://127.0.0.1:$(get_key "$PIPE_ENV" GATEWAY_PORT)/ · Spark master: http://127.0.0.1:8080 · job: http://127.0.0.1:4040"
     fi
+    [ "$profile" = full ] && echo "HDFS: http://127.0.0.1:9870"
     echo "Odoo sends events here only in bridge mode: VELA_DELIVERY_MODE=bridge in .env,"
     echo "then 'docker compose up -d odoo'. Default local mode keeps events in Odoo."
     ;;
   down)
-    dc --profile core --profile stream --profile full --profile tools down
+    dc "${PROFILES[@]}" --profile tools down
     ;;
   status)
-    dc --profile core --profile stream --profile full ps -a
+    dc "${PROFILES[@]}" ps -a
     port="$(get_key "$PIPE_ENV" GATEWAY_PORT)"
     printf 'gateway health: '; curl -fsS "http://127.0.0.1:${port:-8090}/v1/health" || echo "down"
     echo; echo "topic offsets ($TOPIC partition:end):"; topic_offsets
     if [ -n "$(dc --profile full ps -q namenode 2>/dev/null)" ]; then
       echo "HDFS /vela (size, with replication):"; dc exec -T namenode hdfs dfs -du -h /vela
+    fi
+    if [ -n "$(dc --profile stream ps -q analytics-db 2>/dev/null)" ]; then
+      echo "streaming queries (analytics-db v_health):"
+      dc exec -T -e PGPASSWORD="$(get_key "$PIPE_ENV" API_READER_PASSWORD)" analytics-db \
+        psql -h localhost -U api_reader -d analytics -c \
+        "SELECT query, kind, batch, input_rows, date_trunc('second', age) AS age FROM v_health ORDER BY query"
     fi
     ;;
   gen)
@@ -112,13 +126,19 @@ case "$cmd" in
     dc --profile tools run --rm --build generator "$@"
     ;;
   logs)
-    dc --profile core --profile stream --profile full logs -f --tail=100 "$@"
+    dc "${PROFILES[@]}" logs -f --tail=100 "$@"
+    ;;
+  sql)
+    [ -n "$(dc --profile stream ps -q analytics-db 2>/dev/null)" ] || die "analytics-db not running: '$0 up stream'"
+    tty=(); [ -t 0 ] || tty=(-T)
+    dc exec "${tty[@]}" -e PGPASSWORD="$(get_key "$PIPE_ENV" API_READER_PASSWORD)" analytics-db \
+      psql -h localhost -U api_reader -d analytics "$@"
     ;;
   reset)
-    read -r -p "Delete ALL pipeline data (Kafka topic, later HDFS and analytics-db)? Type 'reset': " ok
+    read -r -p "Delete ALL pipeline data (Kafka topic, HDFS, Parquet volume, analytics-db)? Type 'reset': " ok
     [ "$ok" = "reset" ] || die "cancelled"
-    dc --profile core --profile stream --profile full --profile tools down --volumes
+    dc "${PROFILES[@]}" --profile tools down --volumes
     ;;
   *)
-    sed -n '3,15p' "$0"; exit 1 ;;
+    sed -n '3,18p' "$0"; exit 1 ;;
 esac

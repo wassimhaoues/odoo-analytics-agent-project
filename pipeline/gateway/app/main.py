@@ -1,23 +1,38 @@
-"""Gateway: the Odoo → Kafka bridge (plan 0002 §4). Phase A: POST /v1/events, GET /v1/health.
+"""Gateway (plan 0002 §4): the Odoo → Kafka bridge and the read side of analytics-db.
+
+  POST /v1/events            Odoo → Kafka (VELA_BRIDGE_TOKEN)
+  GET  /v1/snapshot/metrics  metric rows by change_seq cursor (VELA_SNAPSHOT_TOKEN)
+  GET  /v1/snapshot/alerts   alert rows, same paging
+  GET  /v1/health            Kafka, streaming heartbeat, last windows, lag, quarantine; no data
+  GET  /                     viewer page (P10); GET /viewer/data its aggregates, no token:
+                             the port is bound to 127.0.0.1 and the rows hold no personal data
 
 Config (environment, from pipeline/.env):
-  VELA_BRIDGE_TOKEN   bearer token Odoo sends (required: the gateway refuses to start without)
-  KAFKA_BOOTSTRAP     default kafka:9092
+  VELA_BRIDGE_TOKEN    bearer token Odoo sends (required: the gateway refuses to start without)
+  VELA_SNAPSHOT_TOKEN  bearer token of snapshot readers (unset: snapshot answers 503)
+  ANALYTICS_DB_URL     read-only role api_reader (unset or db down: snapshot 503, health partial)
+  KAFKA_BOOTSTRAP      default kafka:9092
 """
 import hmac
 import json
 import logging
 import os
+from pathlib import Path
 
 from common.kafka_sink import SinkUnavailable
 from common.schema import envelope_errors
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Query, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+
+from .serving import ALERT_COLS, METRIC_COLS, Unavailable
 
 MAX_EVENTS = 500
 MAX_BODY_BYTES = 1024 * 1024
 PLACEHOLDER = "change-me"
+STALE_AFTER_S = 120  # trigger 30 s, idle ticks every 10 s: 2 minutes of silence = stuck job
+LAG_QUERY = "windows"  # the query whose offsets say how far metrics are behind Kafka
+VIEWER = Path(__file__).parent / "static" / "index.html"
 
 log = logging.getLogger("vela.gateway")
 
@@ -26,16 +41,33 @@ def _error(status, message):
     return JSONResponse({"error": message}, status_code=status)
 
 
-def create_app(sink, token):
+def _authorized(request, expected):
+    given = request.headers.get("authorization", "").encode()
+    return hmac.compare_digest(given, expected)
+
+
+def lag_of(end_offsets, processed):
+    """Kafka records not yet processed: Σ end − max(processed, earliest) over partitions.
+
+    Structured Streaming keeps offsets in its checkpoint, not in a consumer group (plan §4):
+    `processed` comes from stream_health ({"<partition>": next offset})."""
+    if end_offsets is None or processed is None:
+        return None
+    return sum(max(0, high - max(int(processed.get(str(p), 0)), low))
+               for p, (low, high) in end_offsets.items())
+
+
+def create_app(sink, token, reader=None, snapshot_token=None):
     if not token or token == PLACEHOLDER:
         raise RuntimeError("VELA_BRIDGE_TOKEN is not set: run scripts/pipeline.sh up")
     expected = f"Bearer {token}".encode()
+    snapshot_ok = bool(snapshot_token) and snapshot_token != PLACEHOLDER
+    snapshot_expected = f"Bearer {snapshot_token}".encode() if snapshot_ok else b""
     app = FastAPI(title="vela gateway", docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.post("/v1/events")
     async def events(request: Request):
-        given = request.headers.get("authorization", "").encode()
-        if not hmac.compare_digest(given, expected):
+        if not _authorized(request, expected):
             return _error(401, "bad token")
         if int(request.headers.get("content-length") or 0) > MAX_BODY_BYTES:
             return _error(413, "body larger than 1 MB")
@@ -70,11 +102,73 @@ def create_app(sink, token):
         log.info("batch: %s accepted, %s rejected", len(valid), rejected)
         return {"results": results}
 
+    async def snapshot(request, view, cols, after, dataset, key, limit):
+        if not snapshot_ok or reader is None:
+            return _error(503, "snapshot not configured: profile stream or full")
+        if not _authorized(request, snapshot_expected):
+            return _error(401, "bad token")
+        try:
+            rows = await run_in_threadpool(reader.page, view, cols, after, limit, dataset, key)
+        except Unavailable as exc:
+            return _error(503, f"analytics-db unavailable ({exc})")
+        return {"rows": rows, "next_after": rows[-1]["change_seq"] if rows else after,
+                "more": len(rows) == limit}
+
+    paging = {"after": Query(0, ge=0), "dataset": Query(None, pattern="^(real|demo)$"),
+              "limit": Query(500, ge=1, le=1000)}
+
+    @app.get("/v1/snapshot/metrics")
+    async def snapshot_metrics(request: Request, after: int = paging["after"],
+                               dataset: str | None = paging["dataset"],
+                               key: str | None = Query(None, max_length=80),
+                               limit: int = paging["limit"]):
+        return await snapshot(request, "v_metric", METRIC_COLS, after, dataset, key, limit)
+
+    @app.get("/v1/snapshot/alerts")
+    async def snapshot_alerts(request: Request, after: int = paging["after"],
+                              dataset: str | None = paging["dataset"],
+                              alert_type: str | None = Query(None, max_length=80),
+                              limit: int = paging["limit"]):
+        return await snapshot(request, "v_alert", ALERT_COLS, after, dataset, alert_type, limit)
+
+    async def health_body():
+        kafka = await run_in_threadpool(sink.ready)
+        body = {"kafka": "up" if kafka else "down", "analytics_db": "absent", "stale": None,
+                "heartbeat_age_s": None, "lag": None, "queries": {}, "last_window": {},
+                "quarantine": None, "odoo_push": None}  # odoo_push: phase D pusher
+        if reader is not None:
+            try:
+                body.update(await run_in_threadpool(reader.health), analytics_db="up")
+            except Unavailable:
+                body["analytics_db"] = "down"
+        ages = [q["age_s"] for q in body["queries"].values() if q.get("age_s") is not None]
+        if body["analytics_db"] == "up":
+            body["heartbeat_age_s"] = min(ages) if ages else None
+            body["stale"] = not ages or min(ages) > STALE_AFTER_S
+            if kafka:
+                processed = body["queries"].get(LAG_QUERY, {}).get("offsets")
+                body["lag"] = lag_of(await run_in_threadpool(sink.end_offsets), processed)
+        return body, kafka
+
     @app.get("/v1/health")
     async def health():
-        kafka = await run_in_threadpool(sink.ready)
-        return JSONResponse({"kafka": "up" if kafka else "down"},
-                            status_code=200 if kafka else 503)
+        body, kafka = await health_body()
+        return JSONResponse(body, status_code=200 if kafka else 503)
+
+    @app.get("/")
+    async def viewer():
+        return FileResponse(VIEWER, headers={"Cache-Control": "no-store"})
+
+    @app.get("/viewer/data")
+    async def viewer_data(dataset: str = Query("real", pattern="^(real|demo)$")):
+        body, _kafka = await health_body()
+        data = {"dataset": dataset, "health": body, "metrics": [], "products": [], "alerts": []}
+        if body["analytics_db"] == "up":
+            try:
+                data.update(await run_in_threadpool(reader.viewer, dataset))
+            except Unavailable:
+                pass
+        return data
 
     return app
 
@@ -83,5 +177,11 @@ def build():
     """Entry point for uvicorn --factory."""
     from common.kafka_sink import KafkaSink
 
+    from .serving import PgReader
+
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
-    return create_app(KafkaSink(), os.environ.get("VELA_BRIDGE_TOKEN", "").strip())
+    url = os.environ.get("ANALYTICS_DB_URL", "").strip()
+    return create_app(KafkaSink(), os.environ.get("VELA_BRIDGE_TOKEN", "").strip(),
+                      reader=PgReader(url) if url and not url.startswith("postgresql://api_reader:@")
+                      else None,
+                      snapshot_token=os.environ.get("VELA_SNAPSHOT_TOKEN", "").strip())
