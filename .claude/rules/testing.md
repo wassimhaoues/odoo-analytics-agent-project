@@ -23,6 +23,9 @@ python3 scripts/ci/static_checks.py              # XML/JSON/py syntax, manifests
 docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:v0.10.0 -S warning scripts/*.sh .claude/hooks/*.sh
 .claude/hooks/bash-guard.test.sh && python3 scripts/catalog/validate.py
 pipeline/.venv/bin/pytest -q pipeline/tests   # venv: see pipeline/README.md
+# Spark tests run inside the Spark image (no PySpark wheel on PyPI), as the image user:
+docker build -q --target test -f pipeline/spark/Dockerfile -t vela-pipeline/spark:test pipeline
+docker run --rm -v "$PWD:/repo:ro" -w /repo/pipeline vela-pipeline/spark:test python3 -m pytest -q -p no:cacheprovider tests/test_stream.py tests/test_schema.py
 node scripts/page_check.mjs /tmp/pc / /shop --reduced-motion --strict          # needs Odoo running
 node scripts/scroll_perf.mjs / --runs 2          # frame timing + paint/raster cost of the scroll scenes
 ```

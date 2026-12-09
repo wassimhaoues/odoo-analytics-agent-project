@@ -1,6 +1,7 @@
 # Plan 0002: the big-data pipeline (Kafka → Spark → HDFS)
 
-- Status: draft rev. 2 (decisions agreed 2026-11-26; Wassim's review of 2026-11-29 addressed, §16)
+- Status: rev. 3 (decisions agreed 2026-11-26; Wassim's review of 2026-11-29 addressed, §16;
+  phase B as built, §14.1)
 - Spec: [docs/specs/02-big-data.md](../specs/02-big-data.md) (BD-01…06),
   [03-combined-architecture.md](../specs/03-combined-architecture.md) (snapshot API, fallback, IN-01…04)
 - Contracts: [.claude/rules/tracking-contract.md](../../.claude/rules/tracking-contract.md)
@@ -73,7 +74,7 @@ pinned by version and digest (same rule as Odoo); our own images built from
 | `spark-master` | `apache/spark:4.3.0-java21-python3` | 512 MB | 8080 (Spark UI) |
 | `spark-worker` | same; 1 worker, 2 cores, **1 GB executor + 384 MB overhead** + worker JVM | 2 GB | none |
 | `stream` | our image FROM spark: driver of the streaming job, Kafka connector jars baked in | 1 GB | 4040 |
-| `namenode` / `datanode` | `apache/hadoop:3.4.3`, replication 1 | 768 MB each | 9870 (NameNode UI) |
+| `namenode` / `datanode` | `apache/hadoop:3.5.0` (= Spark 4.3's HDFS client), replication 1 | 768 MB each | 9870 (NameNode UI) |
 | `scheduler` | same image as `stream`: daily batch loop (§8) | 1 GB while running | none |
 | `grafana` (profile `grafana`) | `grafana/grafana:13.0.14` | 256 MB | 3000 |
 
@@ -317,6 +318,24 @@ README, CLAUDE.md roadmap and repo map, infra/testing rules, `.env.example` upda
 | B | Spark image (`core-site.xml`, jars), profile `full`, HDFS dirs/permissions, ingest query, clean + quarantine Parquet, `dirty_date`, checkpoints, `StreamingQueryListener` | BD-03 |
 | C | profile `stream`; windows query, `source:` segment (contract + Odoo local + Spark), rules + rule parity fixture, analytics-db tables/`change_seq`/views/roles, snapshot API, `/v1/health` + lag, viewer page, Grafana profile, CI smoke job | BD-02, BD-05 |
 | D | daily job + scheduler (dirty dates) + retention; gateway pusher + Odoo controller + heartbeat + `_snapshot`; outbox requeue + `pipeline.sh` outbox counts; replay/restart tests, benchmark report | BD-04, BD-06, IN-01…04 |
+
+### 14.1 Phase B as built (2026-12-05), and what moved
+
+- **Hadoop 3.5.0**, not 3.4.3: Spark 4.3 bundles the HDFS client 3.5.0; client and server match.
+- **Two file-sink queries** (`ingest_clean`, `ingest_quarantine`) instead of one `foreachBatch`:
+  Spark's Parquet file sink logs committed files (`_spark_metadata`), so a replayed batch never
+  writes a record twice. Checked live: two `SIGKILL`s of `stream` during 30 000 events → clean +
+  quarantine = Kafka total (39 123), each Kafka position once.
+- **`dirty_date` and `stream_health` move to phase C** with `analytics-db` (their tables live
+  there). Phase B logs the same progress records (`vela-progress` JSON lines, incl. idle ticks).
+- **No `core-site.xml`** in the Spark image: every path is a full `hdfs://namenode:8020/…` URL;
+  the writer sets `spark.hadoop.dfs.replication=1` (else 3 on one DataNode).
+- **`hdfs-init`** one-off service creates `/vela/{clean,quarantine,checkpoints}` owned by `spark`
+  (instead of `pipeline.sh`), so `stream` starts only after it.
+- **Validator fix**: `_valid_ts` no longer uses `datetime.fromisoformat`, which on Python 3.10
+  (Spark image) rejects 1, 2, 4 or 5 fraction digits that 3.12 (Odoo, gateway) accepts.
+  Five cases added to `envelopes.jsonl`.
+- **Spark tests run in the Spark image** (CI job "Spark tests"): PySpark 4.3 has no wheel on PyPI.
 
 ## 15. Risks and open points
 

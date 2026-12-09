@@ -28,7 +28,8 @@ class TestServerEvents(HttpCase):
         self.opener.cookies.set("vela_session", self.session)
 
     def events(self, event):
-        return self.env["vela.analytics.event"].sudo().search([("event", "=", event)])
+        # real events only: demo data left in the test DB must not count
+        return self.env["vela.analytics.event"].sudo().search([("event", "=", event), ("is_synthetic", "=", False)])
 
     def add_to_cart(self):
         return self.make_jsonrpc_request("/shop/cart/add", {
