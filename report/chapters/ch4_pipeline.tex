@@ -1,0 +1,496 @@
+% Chapter 4: the big-data pipeline (roadmap step 3).
+% Sources: docs/plans/0002-pipeline.md (decisions P1-P19, as-built notes §14), ADR 0011,
+% pipeline/ (code), docs/reports/pipeline-benchmark.md (measurements of 2026-12-09).
+% Every measured value is listed in report/evidence.md with the command or file it comes from.
+
+\section*{Introduction}
+\addcontentsline{toc}{section}{Introduction}
+
+Chapter~\ref{chap:requirements} specified the data pipeline as a separate project joined to the
+shop by written contracts. This chapter describes how it was built and what it achieved. It
+first gives an overview of the job and of the four delivery phases
+(Section~\ref{sec:pipe_overview}). It then follows an event through the pipeline: ingestion
+through the gateway and Kafka (Section~\ref{sec:pipe_ingest}), stream processing in Spark
+(Section~\ref{sec:pipe_stream}), storage and serving (Section~\ref{sec:pipe_serving}), the
+daily batch job (Section~\ref{sec:pipe_daily}) and the return of the results to Odoo
+(Section~\ref{sec:pipe_push}). The last sections present the tests, the benchmark and the
+failure tests (Sections~\ref{sec:pipe_tests} and~\ref{sec:pipe_bench}), then the lessons
+learnt and the acceptance status (Section~\ref{sec:pipe_acceptance}).
+
+The design follows \path{docs/plans/0002-pipeline.md}, whose decisions are numbered P1 to P19,
+and the architecture decision \path{docs/adr/0011-pipeline-architecture.md}. Where the
+realisation departs from the plan, the plan records it in its ``as built'' notes (§14); the
+main departures are discussed here.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Overview and delivery phases}
+\label{sec:pipe_overview}
+
+The pipeline is a Lambda-style design~\cite{marz2015bigdata}: a streaming path gives fresh
+indicators within a minute, and a batch path recomputes complete daily figures from the stored
+history. A known weakness of that architecture is the need to maintain the same logic twice, once
+per path~\cite{kreps2014lambda}. Here both paths start from the same validated events (the
+batch path reads the Parquet files written by the stream from the Kafka topic), use the same
+validator and drop duplicates by the same event identifier.
+Figure~\ref{fig:pipe_job} shows the parts and the data they exchange.
+
+\begin{figure}[ht]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  font=\small,
+  box/.style={draw, rounded corners=2pt, align=center, minimum height=1.0cm, text width=2.8cm, fill=white},
+  pipe/.style={box, fill=blue!6},
+  query/.style={box, fill=blue!12, text width=3.4cm},
+  store/.style={box, fill=gray!12},
+  odoo/.style={box, fill=violet!8},
+  flow/.style={-{Latex[length=2.2mm]}, thick},
+  back/.style={-{Latex[length=2.2mm]}, thick, dashed},
+  lbl/.style={font=\scriptsize, align=center, fill=white, inner sep=1pt}
+]
+  \node[odoo]  (odoo)    at (0,0)     {Odoo outbox\\\scriptsize or generator};
+  \node[pipe]  (gateway) at (0,-2.2)  {Gateway\\\scriptsize validate, produce};
+  \node[pipe]  (kafka)   at (4.2,-2.2){Kafka\\\scriptsize \texttt{vela.events.v1}\\3 partitions, 7 days};
+  \node[query] (clean)   at (9,1.2)   {\texttt{ingest\_clean}\\\scriptsize valid events};
+  \node[query] (quar)    at (9,-0.4)  {\texttt{ingest\_quarantine}\\\scriptsize invalid + reason};
+  \node[query] (win)     at (9,-2.2)  {\texttt{windows}\\\scriptsize watermark, dedup,\\5-min windows, rules};
+  \node[query] (dates)   at (9,-4.0)  {\texttt{dates}\\\scriptsize event days};
+  \node[store] (parquet) at (13.6,0.4){Parquet by date\\\scriptsize HDFS or volume};
+  \node[store] (adb)     at (13.6,-3.1){Analytics\\PostgreSQL\\\scriptsize metric, alert,\\dirty\_date};
+  \node[pipe]  (daily)   at (13.6,-6.0){Daily job\\\scriptsize scheduler, local mode};
+  \node[pipe]  (pusher)  at (4.2,-6.0) {Pusher\\\scriptsize in the gateway};
+  \node[odoo, text width=3.9cm] (odoo2) at (-0.5,-6.0) {Odoo intake\\\scriptsize \texttt{/vela/analytics/pipeline}};
+
+  \draw[flow] (odoo) -- node[lbl, right=2pt] {HTTP batches} (gateway);
+  \draw[flow] (gateway) -- node[lbl, above=2pt] {produce} (kafka);
+  \draw[flow] (kafka.east) -- (clean.west);
+  \draw[flow] (kafka.east) -- (quar.west);
+  \draw[flow] (kafka.east) -- (win.west);
+  \draw[flow] (kafka.east) -- (dates.west);
+  \draw[flow] (clean.east) -- (parquet.west);
+  \draw[flow] (quar.east) -- (parquet.west);
+  \draw[flow] (win.east) -- node[lbl, above=2pt] {upsert} (adb.west);
+  \draw[flow] (dates.east) -- (adb.west);
+  \draw[flow] (parquet.east) to[bend left=35] node[lbl, right=2pt] {read a day} (daily.east);
+  \draw[flow] (daily.north) -- node[lbl, right=2pt] {daily funnel,\\baselines} (adb.south);
+  \draw[back] (adb.south west) -- node[lbl, below=4pt, pos=0.55] {rows past cursor} (pusher.east);
+  \draw[back] (pusher) -- node[lbl, above=2pt] {POST} (odoo2);
+
+  \begin{scope}[on background layer]
+    \node[draw, dotted, rounded corners, fit=(clean)(quar)(win)(dates), inner sep=5pt,
+      label={[font=\scriptsize]above:streaming job (trigger every 30 s)}] {};
+  \end{scope}
+\end{tikzpicture}}
+\caption{The data pipeline as built: four streaming queries read the same topic; the daily job
+reads the stored history; the pusher sends results back to Odoo. Solid arrows carry events,
+dashed arrows carry results. After \texttt{pipeline/spark/stream.py} and
+\texttt{docs/plans/0002-pipeline.md}~§14.}
+\label{fig:pipe_job}
+\end{figure}
+
+The pipeline was delivered in four phases, each one a pull request reviewed by the other
+developer and checked by the continuous integration (Table~\ref{tab:pipe_phases}). Each phase
+ends with something that runs and can be demonstrated on its own.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{2.8cm}@{}}
+\toprule
+\textbf{Phase} & \textbf{Delivered} & \textbf{Requirements} \\
+\midrule
+A & Shared Docker network, Kafka in KRaft mode, the gateway (Odoo $\to$ Kafka bridge), the synthetic generator, one envelope validator shared with Odoo & BD-01 \\
+B & HDFS, Spark master and worker, the ingest queries (clean and quarantine Parquet), checkpoints, progress log & BD-03, BD-04 \\
+C & Analytics database, the \texttt{windows} query with deduplication, alert rules shared with Odoo, snapshot API, health with Kafka lag, viewer page, profile \texttt{stream} & BD-02, BD-05 \\
+D & Daily job and scheduler, retention, results pushed to Odoo, freshness and fallback, outbox requeue, Grafana, benchmark and failure tests & BD-06, IN-01, IN-03, IN-04 \\
+\bottomrule
+\end{tabularx}
+\caption{Delivery phases of the pipeline (\texttt{docs/plans/0002-pipeline.md}~§13, §14)}
+\label{tab:pipe_phases}
+\end{table}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Ingestion: gateway and Kafka}
+\label{sec:pipe_ingest}
+
+\paragraph{Gateway.} The gateway is a small FastAPI service (\path{pipeline/gateway/}). Its
+route \texttt{POST /v1/events} implements the bridge contract that the Odoo outbox already
+used in local tests: a bearer token, at most 500 events and 1 MB per request, and one answer
+per event (accepted, or rejected with a reason). The gateway does not look for duplicates:
+Spark is the only component that deduplicates the stream
+(\path{docs/adr/0011-pipeline-architecture.md}), so a resent batch is
+harmless. Every event is validated again with
+the envelope validator of Odoo: \path{pipeline/common/schema.py} must be byte-identical to
+\path{addons/vela_analytics/services/envelope.py}, and the continuous integration fails if
+they differ. The gateway then writes the events to Kafka with an idempotent producer that
+waits for the broker's acknowledgement (\texttt{acks=all}), using the session as key so that
+the events of one visit stay ordered in one partition. If Kafka does not confirm within
+8 seconds, the gateway answers 503, which is shorter than the outbox client's 10-second timeout:
+Odoo sees a clean failure and retries later.
+
+\paragraph{Kafka.} One broker runs in KRaft mode (no ZooKeeper), in the official Apache image.
+The topic \texttt{vela.events.v1} has 3 partitions and keeps events for 7 days, so any consumer
+can replay a week~\cite{kreps2011kafka}. Topics are never created automatically: the start
+script creates this one with its settings.
+
+\paragraph{Generator.} For volume and anomaly tests, a generator (\path{pipeline/generator/})
+produces visits on the real catalogue: normal traffic, a checkout error spike, a demand spike on
+one product, a spike of searches with no result, and a benchmark mode. It writes either
+directly to Kafka or through the gateway like Odoo. Generated events carry
+\texttt{is\_synthetic}, so every table separates them as dataset \texttt{demo} from the real
+visitors (dataset \texttt{real}). This meets BD-01 without any real visitor data.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Stream processing with Spark}
+\label{sec:pipe_stream}
+
+One Spark Structured Streaming application~\cite{armbrust2018structured,zaharia2016spark}
+(\path{pipeline/spark/stream.py}) runs four queries on the same Kafka source, each with its own
+checkpoint and a 30-second trigger.
+
+\paragraph{Ingest (phase B).} The queries \texttt{ingest\_clean} and
+\texttt{ingest\_quarantine} split the records with the shared validator. Valid events are
+written as Parquet partitioned by their UTC date; invalid records are written to a quarantine
+area with their reason and are never counted. Both use Spark's file sink, which logs the files
+of each committed batch: a batch replayed after a crash does not write its records twice. This
+was checked by killing the job twice while 30,000 generated events were arriving: clean plus
+quarantined records equalled the 39,123 records of the topic, each Kafka position once
+(\path{docs/plans/0002-pipeline.md}~§14.1).
+
+\paragraph{Windows and alerts (phase C).} The \texttt{windows} query drops events more than
+10 minutes behind the newest event time seen (the watermark~\cite{akidau2015dataflow}), removes
+duplicate \texttt{event\_id}s within that horizon, and counts events in 5-minute UTC windows per
+segment (all, device, product, traffic source). Spark emits only the windows that changed; a
+\texttt{foreachBatch} function upserts them into the analytics database by key and re-runs the
+alert rules on the touched windows and on the following ones whose baseline changed. The
+rules are the ones Odoo uses for its local alerts: \path{pipeline/common/rules.py} is
+byte-identical to \path{addons/vela_analytics/services/metrics.py}. A shared fixture of events
+(gaps, a duplicate, a late event, a demo segment) must produce the same expected metrics and
+alerts in both Spark and Odoo tests; this is the guarantee that the two sources of truth agree.
+
+\paragraph{Dirty dates.} The fourth query, \texttt{dates}, records which event days received
+data, so that the daily job knows what to recompute.
+
+\paragraph{Health.} A listener records each query's progress (batch, rows, rate, Kafka
+offsets) in the analytics database. The gateway's \texttt{/v1/health} combines it with the
+topic's end offsets to report the lag in records and marks the job stale after 120 seconds
+without progress.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Storage and serving}
+\label{sec:pipe_serving}
+
+\paragraph{HDFS.} In profile \texttt{full}, Parquet files and checkpoints are stored on HDFS
+(Hadoop 3.5.0, one NameNode and one DataNode)~\cite{shvachko2010hdfs}. Version 3.5.0 was
+chosen because Spark 4.3 bundles that HDFS client, so client and server match; the replication
+factor is set to 1 by the writer, since there is a single DataNode. In profile
+\texttt{stream}, the same files go to a Docker volume, which saves memory on a laptop while
+keeping the same code (BD-03).
+
+\paragraph{Analytics database.} Indicators and alerts are stored in a PostgreSQL 17 database
+of the pipeline, separate from Odoo's. Three roles limit what each part can do: the Spark job
+writes tables, the gateway reads only views, and the pusher reads views and moves only its own
+cursor. Every row carries a \texttt{change\_seq} number, set on insert and on update, which is
+the only paging cursor: a reader asks for the rows changed after the last number it saw.
+
+\paragraph{Serving.} The gateway exposes the read-only snapshot API
+(\texttt{/v1/snapshot/metrics} and \texttt{/v1/snapshot/alerts}, paged by
+\texttt{change\_seq}), the health route and a small viewer page. With an SQL query on the views,
+these show indicators and alerts without Odoo (BD-05). An optional Grafana profile adds a
+dashboard provisioned from the repository (Figure~\ref{fig:grafana}).
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{figures/grafana_dashboard.png}
+\caption{Grafana dashboard of the pipeline during the benchmark of 2026-12-09 (dataset
+\texttt{demo}, UTC). The windows at 04:45, 05:00 and 05:05 hold the three benchmark runs; the
+tables show alerts, the daily funnel, the state of the streaming queries and the daily runs.
+Dashboard: \texttt{pipeline/grafana/dashboards/vela.json}.}
+\label{fig:grafana}
+\end{figure}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Daily batch job}
+\label{sec:pipe_daily}
+
+The daily job (\path{pipeline/spark/daily.py}) recomputes one UTC date from the stored Parquet
+files. It drops duplicate events, then computes two tables:
+
+\begin{itemize}
+  \item \textbf{a daily funnel} in distinct sessions: sessions with a page view, a product view,
+  an addition to cart, a checkout start and a confirmed order, with the session conversion rate
+  and the cart-to-order rate. These are true session rates, unlike the event ratios of the
+  5-minute windows (\path{docs/specs/02-big-data.md}~§5);
+  \item \textbf{daily baselines}: for each indicator, its total, mean, standard deviation and
+  maximum over the 288 five-minute slots of the day, a reference for later analyses.
+\end{itemize}
+
+The rows of a date are deleted and inserted again in one database transaction, so a date can be
+recomputed any number of times with the same result, and readers never see half a day.
+
+\paragraph{Scheduler.} A scheduler service checks every hour which dates need a run: a date that
+received events after its last successful run, whose day ended at least 15 minutes ago, and
+which is still within the raw-data retention. Only then does it start Spark. Spark runs in
+\emph{local mode} inside the scheduler container rather than on the cluster: the worker's
+executor memory is taken by the streaming job, and a second application would wait for it
+indefinitely (\path{docs/plans/0002-pipeline.md}~§14.3). On 2026-12-10 the scheduler ran the
+previous day by itself: 413,866 events in 27 seconds.
+
+\paragraph{Retention.} At the end of each run, the job deletes Parquet partitions older than
+90 days and 5-minute rows of the same age, and daily rows older than one year (decision P15).
+Late events show why the daily job matters: an event that arrives after the watermark is
+stored but not counted in the live windows, while the daily job counts it
+(Section~\ref{subsec:late}).
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Results back to Odoo}
+\label{sec:pipe_push}
+
+The results flow back to Odoo by push, a deliberate change from the specification discussed in
+Section~\ref{sec:decisions}. It reuses the outbox pattern~\cite{richardson2018outbox} in the
+other direction.
+
+\paragraph{Pusher.} A background task of the gateway reads, every 30 seconds, up to 500 metric
+rows and 500 alert rows past its cursor, with a heartbeat (time of the last Spark progress and
+last window per dataset), and posts them to Odoo. The cursor moves only after Odoo answers
+200, so a resend after a failure is a harmless keyed upsert. On failure it waits 30, 60, 120,
+240, 480 and then 600 seconds between attempts; a refused token stops it until an operator
+fixes the configuration.
+
+\paragraph{Odoo intake.} The route \texttt{/vela/analytics/pipeline} of \texttt{vela\_analytics}
+answers only when the shop is configured to use the pipeline. It compares the token in constant
+time, refuses bodies over 2 MB or lists over 500 rows, and validates every row: a row whose
+indicator, segment, numbers or window could not come from valid events is rejected alone, with
+a reason. Valid rows are upserted with source \texttt{pipeline}; an alert keeps the status the
+shop manager gave it. The heartbeat is stored in its own one-row model rather than in Odoo's
+configuration parameters: in Odoo 20 each write of a configuration parameter clears a cache in
+every worker, and the pusher writes every 30 seconds (\path{docs/plans/0002-pipeline.md}~§14.3).
+
+\paragraph{Freshness and fallback.} Odoo reads its indicators and alerts from one source at a
+time: the pipeline while its heartbeat is at most 15 minutes old, otherwise its own local
+computation, flagged as such (FR-07, IN-04). The settings page shows which source is in use.
+Events that Odoo kept locally before the pipeline was connected can be sent later with a
+``requeue'' action, so the pipeline's history can be completed.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Automated tests}
+\label{sec:pipe_tests}
+
+Every pull request runs the checks of Table~\ref{tab:pipe_tests} in the continuous integration,
+in addition to linting, a secret scan and a rebuild of the shop from scratch.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{2.2cm}@{}}
+\toprule
+\textbf{Suite} & \textbf{What it checks} & \textbf{Result} \\
+\midrule
+Pipeline unit tests & envelope validation and rules identical to Odoo's, gateway bridge contract, snapshot paging, health and lag, pusher (cursor, backoff, heartbeat), generator & 105 passed \\
+Spark tests (in the Spark image) & ingest split and date partitions, a streaming run resumed from its checkpoint, windows with rule parity, deduplication and watermark, daily funnel, baselines, overwrite per date, due dates, retention & 79 passed \\
+Odoo tests (\texttt{vela\_analytics}) & capture, outbox and delivery, local metrics and rule parity, pipeline intake (token, size, row validation), fallback and requeue & 52 passed \\
+Pipeline smoke & one event through gateway, Kafka and Spark to the snapshot API, on a fresh runner & passed \\
+\bottomrule
+\end{tabularx}
+\caption{Automated tests of the pipeline at the end of phase D (local runs of 2026-12-09,
+confirmed by the continuous integration of the phase D pull request)}
+\label{tab:pipe_tests}
+\end{table}
+
+PySpark has no wheel on the Python package index for the Spark version used, so the Spark tests
+run inside the project's Spark image, on its Python 3.10. This revealed one portability issue:
+the timestamp check of the shared validator relied on a standard-library parser that accepts
+fewer formats in Python 3.10 than in the Python 3.12 of Odoo and the gateway. The check was
+rewritten and the cases were added to the shared fixture.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Benchmark and failure tests}
+\label{sec:pipe_bench}
+
+The measurements were made on 2026-12-09 on one developer laptop with 15 GB of memory, with the
+profile \texttt{stream} (one Kafka broker, one Spark worker with 2 cores and 1 GB of executor
+memory) running next to the shop. They are recorded in \path{docs/reports/pipeline-benchmark.md}
+and can be repeated with \path{scripts/pipeline_bench.sh}. Only generated traffic was used.
+
+\subsection{Volume, throughput and latency}
+\label{subsec:bench}
+
+Each run sends one 5-minute window of generated traffic (20,000 visits) straight to Kafka, then
+waits until the \texttt{windows} query has read every offset. Using a single window that ends
+at the current time keeps every event inside the watermark, so each one must be counted: the
+run checks that the 5-minute counts grew by exactly the number of events produced.
+Table~\ref{tab:bench} gives the results.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}X r r r@{}}
+\toprule
+\textbf{Measure} & \textbf{Run 1} & \textbf{Run 2 (Spark killed)} & \textbf{Run 3} \\
+\midrule
+Events produced & 136,948 & 137,100 & 137,230 \\
+Generator $\to$ Kafka (events/s) & 23,120 & 23,454 & 18,215 \\
+Kafka $\to$ indicators stored, until lag 0 (s) & 28 & 52 & 32 \\
+End-to-end throughput (events/s) & 4,891 & 2,637 & 4,288 \\
+\texttt{windows} micro-batch rate (rows/s) & 8,038 & 4,994 & 8,231 \\
+Events added to the 5-minute counts & 136,948 & 137,100 & 137,230 \\
+\bottomrule
+\end{tabularx}
+\caption{Benchmark runs of 2026-12-09 (\texttt{docs/reports/pipeline-benchmark.md}). Run 1
+shared its window with 183 events from an Odoo demonstration, subtracted here.}
+\label{tab:bench}
+\end{table}
+
+Every run was exact: no event lost, none counted twice. At about 137,000 events per run, the
+volume is above the 100,000 events that the specification asks for ``if hardware permits''.
+End-to-end throughput was between 4,288 and 4,891 events per second without failure; the
+drain time includes waiting for the next 30-second trigger. The Spark rate of a single
+micro-batch was about 8,000 rows per second on two cores shared by four queries
+(Figure~\ref{fig:bench_chart}).
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  ybar, bar width=14pt, width=0.85\textwidth, height=5.5cm,
+  ymin=0, ylabel={events or rows per second},
+  symbolic x coords={r1,r2,r3}, xtick=data, xticklabels={Run 1, Run 2 (Spark killed), Run 3},
+  nodes near coords, nodes near coords style={font=\scriptsize},
+  every node near coord/.append style={/pgf/number format/1000 sep={\mathord{,}}},
+  yticklabel style={/pgf/number format/1000 sep={\mathord{,}}}, enlarge y limits={upper, value=0.15},
+  enlarge x limits=0.25]
+\addplot[fill=blue!35] coordinates {(r1,4891) (r2,2637) (r3,4288)};
+\addplot[fill=gray!45] coordinates {(r1,8038) (r2,4994) (r3,8231)};
+\end{axis}
+\end{tikzpicture}
+\caption{Throughput of the three benchmark runs (data of Table~\ref{tab:bench}). Blue: end to
+end, from Kafka to stored indicators; grey: rate of the \texttt{windows} micro-batch. Run 2
+includes the restart of the killed Spark driver and a cold JVM.}
+\label{fig:bench_chart}
+\end{figure}
+
+\paragraph{Latency.} A single probe event posted to the gateway became visible in the snapshot
+API after 37.5, 26.0 and 27.1 seconds in the three runs; the 30-second trigger dominates. In
+the complete loop through Odoo, a demand spike created in the shop (1,878 events through the
+outbox) appeared in Odoo as pipeline alerts 62 seconds later, equal to the alerts Odoo computed
+locally (IN-01). That delay is the sum of the outbox job (every minute), the Spark trigger and
+the pusher interval.
+
+\paragraph{Memory.} Measured with \texttt{docker stats} after the runs, Kafka used 449 MiB,
+Grafana 196 MiB, the Spark master 178 MiB and the gateway 51 MiB. In phase C, before the scheduler and Grafana were added, the whole profile \texttt{stream}
+used about 2.3 GB, well below the 5 GB planned in Table~\ref{tab:profiles}.
+
+\subsection{Failure tests}
+\label{subsec:failure_tests}
+
+Table~\ref{tab:failure_tests} compares the observed behaviour with the expected behaviour of
+Table~\ref{tab:failures}. The specification requires at least two failure tests (BD-06); four
+were run.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.0cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Test} & \textbf{Observed} \\
+\midrule
+Spark killed during a run (BD-04) & Driver killed 8 s after 137,100 events were produced, then started again. It resumed from its checkpoints; the counts grew by exactly 137,100. \\
+Kafka stopped (IN-03) & The gateway answered 503; 46 shop events stayed in the Odoo outbox with a retry scheduled; the shop answered in 0.7 s. After Kafka restarted, all 46 were delivered within 103 s. \\
+Odoo stopped & The pipeline kept running; the pusher retried with backoff and caught up 46 s after Odoo restarted. \\
+Spark stopped for 16 minutes (IN-04) & Odoo switched to its local indicators and its settings showed the pipeline as stale; the gateway's health reported the job stale. After the restart, Odoo used the pipeline again within 65 s. \\
+\bottomrule
+\end{tabularx}
+\caption{Failure tests of 2026-12-09 (\texttt{docs/reports/pipeline-benchmark.md})}
+\label{tab:failure_tests}
+\end{table}
+
+\subsection{Late events: stream and daily job}
+\label{subsec:late}
+
+The generator's normal scenarios write two hours of history ending at the current time.
+Events older than the watermark are stored in Parquet but not counted in the live windows,
+by design (decision P6). Table~\ref{tab:late} compares, for the same days, the page views
+counted by the daily job and by the 5-minute windows: they are equal when the data arrived on
+time, and the daily job has more when part of it was late.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+\textbf{Date} & \textbf{Daily job} & \textbf{5-minute windows} \\
+\midrule
+2026-12-03 & 911 & 911 \\
+2026-12-04 & 13,176 & 13,167 \\
+2026-12-05 & 2,893 & 2,893 \\
+2026-12-08 & 1,699 & 1,580 \\
+\bottomrule
+\end{tabular}
+\caption{Page views per day, daily job and streaming windows
+(\texttt{docs/reports/pipeline-benchmark.md})}
+\label{tab:late}
+\end{table}
+
+The same effect appears in the comparison with Odoo: for a demonstration spike, every metric
+row was equal from the fourth window on, while the first three windows existed only in Odoo,
+because their events had already passed the watermark when they reached Spark. The live
+indicators are the fast view; Odoo's local metrics and the daily job are the complete record.
+
+\paragraph{Limits.} These figures come from one laptop, one broker and one worker with two
+cores. They compare runs and show that the design is correct under load; they are not a
+capacity claim for a production cluster~\cite{karimov2018benchmarking}.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Lessons and acceptance status}
+\label{sec:pipe_acceptance}
+
+Three problems found during the work are worth recording, because each looked like a pipeline
+bug and was not:
+
+\begin{itemize}
+  \item \textbf{Repeated identifiers.} A second benchmark run with the same generator seed
+  produced the same event identifiers, and the stream rightly discarded all 136,948 of them as
+  duplicates. The benchmark script now never fixes the seed.
+  \item \textbf{Late history.} A generator run right after another is mostly behind the
+  watermark; benchmarks therefore use one window ending now
+  (Section~\ref{subsec:late}).
+  \item \textbf{Shared resources.} The daily job could not run on the cluster while the stream
+  held the worker's memory, hence the local-mode scheduler (Section~\ref{sec:pipe_daily}).
+\end{itemize}
+
+Table~\ref{tab:pipe_acceptance} summarises the acceptance criteria of the pipeline and of the
+integration requirements that it covers. The remaining integration requirements (IN-02, IN-05,
+IN-06) concern the Odoo capture and the AI analyst, presented in their own chapters.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}X l@{}}
+\toprule
+\textbf{ID} & \textbf{Evidence} & \textbf{Status} \\
+\midrule
+BD-01 & Generator and gateway publish validated events; queries replay the topic from their checkpoints & met \\
+BD-02 & Generated anomaly scenarios raise the matching alerts with their counts (Figure~\ref{fig:grafana}) & met \\
+BD-03 & Parquet partitioned by date on HDFS (profile \texttt{full}, restart test of phase B); the same files read by the daily job (measured on the volume of profile \texttt{stream}) & met \\
+BD-04 & Spark killed under load: exact counts after the restart (Table~\ref{tab:failure_tests}) & met \\
+BD-05 & Viewer page, SQL views and Grafana without Odoo & met \\
+BD-06 & Volume, throughput, latency and four failure tests (Section~\ref{sec:pipe_bench}) & met \\
+IN-01 & Shop events through outbox, Kafka and Spark back into Odoo, equal to local alerts & met \\
+IN-03 & Kafka outage: checkout unaffected, retries visible, events delivered later & met \\
+IN-04 & Stale pipeline: Odoo falls back to local indicators and says so & met \\
+\bottomrule
+\end{tabularx}
+\caption{Acceptance status of the pipeline (criteria of Tables~\ref{tab:bd} and~\ref{tab:in})}
+\label{tab:pipe_acceptance}
+\end{table}
+
+\section*{Conclusion}
+\addcontentsline{toc}{section}{Conclusion}
+
+The pipeline delivers fresh indicators and alerts 26 to 38 seconds after an event and complete
+daily figures once a day, from the same validated events. It survived the failure of
+each of its parts without losing or double-counting an event, and the shop never waited for
+it. Because the rules and the validator are shared byte for byte with Odoo, the shop can switch
+between its own figures and the pipeline's without changing what an alert means. The next
+chapter builds on these indicators: the AI analyst reads them, explains anomalies and proposes
+actions for approval.
