@@ -1,0 +1,521 @@
+% Chapter 2: requirements and architecture.
+% Sources: the owner's academic specifications (docs/specs/01-03), the architecture decision
+% records (docs/adr/), the plans (docs/plans/0001, 0002) and the tracking contract
+% (.claude/rules/tracking-contract.md). Design values are listed in report/evidence.md.
+
+\section*{Introduction}
+\addcontentsline{toc}{section}{Introduction}
+
+Chapter~\ref{chap:state_of_the_art} showed that no existing tool links consented visitor
+behaviour, back-office records, explainable real-time alerts and a supervised AI analyst for an
+Odoo Community store. This chapter specifies what CommercePulse must do and how it is built.
+It first states the problem, the objectives and the actors (Section~\ref{sec:context}), then
+the functional and non-functional requirements (Sections~\ref{sec:functional}
+and~\ref{sec:nonfunctional}). It then presents the global architecture
+(Section~\ref{sec:architecture}), the contracts between its parts
+(Section~\ref{sec:contracts}), the end-to-end scenario and its failure modes
+(Section~\ref{sec:scenario}), and the main design decisions (Section~\ref{sec:decisions}).
+
+The requirements come from three academic specifications written for the project: one for the
+Odoo course (\path{docs/specs/01-odoo-addons.md}), one for the Big Data course
+(\path{docs/specs/02-big-data.md}) and one for their combination
+(\path{docs/specs/03-combined-architecture.md}). Their identifiers (FR, BD, IN, T) are kept
+so that every requirement can be traced to its source.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Context, objectives and actors}
+\label{sec:context}
+
+\subsection{Problem statement}
+\label{subsec:problem}
+
+Vela Tech is a demonstration online shop selling technology products (laptops, phones,
+accessories), built on Odoo~20 Community. Odoo manages the transactions well: orders, stock,
+customers and invoices. It does not tell the merchant how visitors move through the shop, and
+it does not explain why a sales journey goes wrong, for example when checkouts suddenly start
+to fail or when one product is suddenly in high demand. Clickstream data arrives quickly, can
+be late or duplicated, and is hard to analyse in a transactional database
+(\path{docs/specs/02-big-data.md}~§1). The merchant therefore needs three things: a record of
+what visitors do, collected only with their consent; indicators and anomalies computed
+continuously from that record; and an explanation of each anomaly, based on evidence, with a
+follow-up action that a human approves.
+
+\subsection{Objectives}
+\label{subsec:objectives}
+
+\begin{enumerate}
+  \item \textbf{Capture} consented website interactions and server-confirmed sales facts as
+  versioned events, without slowing down or breaking the checkout.
+  \item \textbf{Process} these events as a stream: validate, deduplicate, aggregate them in
+  time windows, detect anomalies and keep the full history in distributed storage.
+  \item \textbf{Serve} the indicators and alerts with their supporting numbers, freshness and
+  source, without exposing personal data.
+  \item \textbf{Explain and act}: an AI analyst inside Odoo explains an alert from measured
+  values and Odoo records, and proposes an action that stays pending until a human approves
+  it.
+\end{enumerate}
+
+\subsection{One ecosystem, two projects}
+\label{subsec:two_projects}
+
+CommercePulse is graded in two courses, and each part must also run and be assessed alone
+(\path{docs/specs/03-combined-architecture.md}~§2). Independence is therefore a design
+requirement in its own right, not a convenience. Table~\ref{tab:presentations} shows the
+three ways the system can be presented.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Presentation} & \textbf{Runs with} & \textbf{What can be assessed} \\
+\midrule
+Odoo course alone & The Odoo shop, the two addons, locally computed indicators, the AI analyst & Models and views, event capture, consent, explanations, approvals \\
+Big Data course alone & The synthetic generator, Kafka, Spark, HDFS, the analytics database and a viewer & Streaming, windowing, distributed history, anomaly detection, recovery \\
+Combined defence & Live Odoo events through the bridge, the pipeline, results pushed back to Odoo & Evidence flowing end to end and supporting a business decision \\
+\bottomrule
+\end{tabularx}
+\caption{The three presentations of the project (after \texttt{docs/specs/03-combined-architecture.md}~§2)}
+\label{tab:presentations}
+\end{table}
+
+\subsection{Actors}
+\label{subsec:actors}
+
+Table~\ref{tab:actors} lists the actors. Two of them are software: the pipeline, when it pushes
+results into Odoo, and the AI analyst, which may read data and prepare drafts but never
+executes an action by itself.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Actor} & \textbf{Role and rights} \\
+\midrule
+Visitor & Browses the shop, accepts or refuses optional cookies, adds to cart, orders. Tracked only after consent. \\
+Analytics user (Odoo group) & Reads events, indicators and alerts; acknowledges alerts; asks the AI analyst questions. \\
+Analytics manager (Odoo group) & Everything above, plus settings, delivery retries, the demo traffic generator, and approval of the analyst's proposals. \\
+Pipeline operator & Starts and stops the pipeline stack, runs the generator, replays history, reads the viewer. \\
+Pipeline (system) & Sends computed indicators and alerts to Odoo through an authenticated route; writes nothing else. \\
+AI analyst (system) & Calls typed, mostly read-only tools; may prepare a draft task or replenishment request; cannot confirm it. \\
+\bottomrule
+\end{tabularx}
+\caption{Actors of CommercePulse}
+\label{tab:actors}
+\end{table}
+
+\subsection{Scope}
+\label{subsec:scope}
+
+The Odoo course requires \emph{exactly two} custom installable addons: \texttt{vela\_analytics}
+(event tracking, delivery, local indicators and alerts) and \texttt{vela\_ai\_agent} (dashboard,
+AI analyst, proposals). Three further addons only build the demonstration shop and are not part
+of the graded work: \texttt{vela\_setup} (installed apps and settings), \texttt{vela\_theme}
+(look and feel) and \texttt{vela\_tech\_catalog} (products). The pipeline lives in a separate
+folder, \path{pipeline/}, with its own containers.
+
+Out of scope, as stated by the specifications: real payment processing (the shop only offers
+cash on delivery and payment at pickup, \path{docs/adr/0009-cash-on-delivery-only.md}),
+automatic refunds or purchases, Odoo Enterprise AI features, production high availability, and
+heavier big-data tools (Hive, Airflow, HBase, a machine-learning platform).
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Functional requirements}
+\label{sec:functional}
+
+The functional requirements come in three groups: those of the Odoo addons (FR), those of the
+data pipeline (BD) and those of the integration (IN). The last column of each table names the
+component that realises the requirement; whether it is met is measured in the
+chapter on tests and results.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{4.4cm}@{}}
+\toprule
+\textbf{ID} & \textbf{Required behaviour} & \textbf{Realised by} \\
+\midrule
+FR-01 & Capture consented page, product, search, cart and checkout interactions through website assets and a validated endpoint. & \texttt{vela\_analytics}: tracker script, intake route \\
+FR-02 & Emit \texttt{order\_confirmed} only from a trusted server-side order confirmation, never from a browser claim. & \texttt{vela\_analytics}: hook on order confirmation \\
+FR-03 & Keep an outbox with event identifier, state, retry count and delivery time; a delivery failure must not block checkout. & \texttt{vela\_analytics}: outbox model and delivery job \\
+FR-04 & Show a KPI dashboard: anomalies, time range, segment and supporting counts. & \texttt{vela\_ai\_agent} \\
+FR-05 & Explain alerts with controlled tools, citing the metric windows and Odoo records used. & \texttt{vela\_ai\_agent} \\
+FR-06 & Propose a follow-up task or a draft replenishment request that requires human approval. & \texttt{vela\_ai\_agent} \\
+FR-07 & Configuration, roles, audit trail and a local analytics fallback: both addons work without Kafka. & both addons \\
+\bottomrule
+\end{tabularx}
+\caption{Functional requirements of the Odoo addons (\texttt{docs/specs/01-odoo-addons.md}~§3)}
+\label{tab:fr}
+\end{table}
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{4.4cm}@{}}
+\toprule
+\textbf{ID} & \textbf{Required evidence} & \textbf{Realised by} \\
+\midrule
+BD-01 & A generator publishes valid, versioned events to Kafka; consumers can replay them. & generator, gateway, Kafka \\
+BD-02 & Spark aggregates time windows and records known injected anomalies with their supporting counts. & Spark streaming job \\
+BD-03 & Parquet files exist on HDFS and can be listed and queried by Spark. & Spark streaming job, HDFS \\
+BD-04 & A restarted consumer resumes from its checkpoints without counting twice. & Spark checkpoints, keyed upserts \\
+BD-05 & A viewer or an SQL query shows the indicator and alert tables without Odoo. & analytics database views, viewer page \\
+BD-06 & A short report states event volume, latency or lag, and at least two failure tests. & benchmark report \\
+\bottomrule
+\end{tabularx}
+\caption{Acceptance criteria of the data pipeline (\texttt{docs/specs/02-big-data.md}~§8)}
+\label{tab:bd}
+\end{table}
+
+The pipeline must also produce four kinds of synthetic traffic: normal traffic, a checkout
+failure spike, a demand spike on one product and a spike of searches with no result. Each
+abnormal scenario must raise the matching alert, and normal traffic must not
+(\path{docs/specs/02-big-data.md}~§6).
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{ID} & \textbf{Expected behaviour} \\
+\midrule
+IN-01 Correctness & One consented \texttt{add\_to\_cart} reaches Kafka and the right windowed count. \\
+IN-02 Source of truth & The browser cannot fabricate \texttt{order\_confirmed}; only the Odoo server emits it. \\
+IN-03 Availability & A Kafka outage does not interrupt checkout; retries are visible. \\
+IN-04 Freshness & The dashboard shows the time of each metric and marks it stale when the pipeline stops. \\
+IN-05 Agent grounding & An explanation includes the measured window, the comparison and links to Odoo records. \\
+IN-06 Approval & The AI cannot confirm a purchase or change stock without an authorised human review. \\
+\bottomrule
+\end{tabularx}
+\caption{Integration requirements (\texttt{docs/specs/03-combined-architecture.md}~§5)}
+\label{tab:in}
+\end{table}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Non-functional requirements}
+\label{sec:nonfunctional}
+
+Table~\ref{tab:nfr} lists the non-functional requirements of the specifications and the design
+answer to each. The last row is the project's own: two developers must run identical shops.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Quality} & \textbf{Requirement} & \textbf{Design answer} \\
+\midrule
+Privacy & Consent gate, pseudonymous identifiers, minimal payloads, retention limits. & Odoo's cookie bar is the only consent source, re-checked by the server; no names, e-mails, addresses, typed text or search text in events; raw events deleted after 90 days. \\
+Security & Validated public endpoint with rate limits; access rights; credentials on the server. & Strict envelope validation, rate limit of 120 events per minute per session (per IP address without one); Odoo groups and access lists; tokens in git-ignored environment files, compared in constant time. \\
+Reliability & Retries; a Kafka or AI-provider failure cannot block an order. & Transactional outbox, delivered by a background job with exponential backoff; the order never waits on the network. \\
+Correctness & Event identifiers and keyed writes; late data handled explicitly. & Deduplication on \texttt{event\_id} in Spark within a 10-minute watermark; idempotent upserts; daily aggregates recomputed for dates that receive late events. \\
+Explainability & Every alert carries its measured values, comparison window, source and records. & Alerts store measured value, baseline, threshold, sample size, rule and evidence. \\
+Performance & Asynchronous tracking; dashboards read stored aggregates. & Browser batches sent with \texttt{sendBeacon}; 5-minute aggregates precomputed by Odoo or Spark. \\
+Scale & At least 100,000 events in tests when the hardware allows; report throughput, lag and resources. & Benchmark scenario of the generator; lag computed from Kafka offsets and the stream's progress. \\
+Reproducibility & Two developers run identical shops from git. & Images pinned by digest, all settings in \texttt{vela\_setup}, one setup script, a drift check. \\
+\bottomrule
+\end{tabularx}
+\caption{Non-functional requirements and design answers (specifications \texttt{01}~§6 and \texttt{02}~§7)}
+\label{tab:nfr}
+\end{table}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Global architecture}
+\label{sec:architecture}
+
+\subsection{Components and data flow}
+\label{subsec:components}
+
+Figure~\ref{fig:architecture} shows the components and the direction of the data. Events flow
+from left to right: from the browser and the Odoo server, through the Odoo outbox and an HTTP
+gateway, into Kafka, then to Spark, which writes the history to HDFS and the indicators and
+alerts to an analytics database. Results flow back from that database to Odoo through the same
+gateway.
+
+\begin{figure}[ht]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  font=\small,
+  box/.style={draw, rounded corners=2pt, align=center, minimum height=1.1cm, text width=2.9cm, fill=white},
+  odoo/.style={box, fill=violet!8},
+  pipe/.style={box, fill=blue!6},
+  store/.style={box, fill=gray!12},
+  flow/.style={-{Latex[length=2.2mm]}, thick},
+  back/.style={-{Latex[length=2.2mm]}, thick, dashed},
+  lbl/.style={font=\scriptsize, align=center, fill=white, inner sep=1pt}
+]
+  \node[box]   (browser)  at (-0.7,0)      {Visitor's browser\\\scriptsize tracker, consent};
+  \node[odoo, text width=3.4cm, minimum height=2.4cm] (odoo) at (4.6,0)
+    {\textbf{Odoo 20 Community}\\[2pt]\texttt{vela\_analytics}\\\scriptsize events, outbox,\\local metrics, alerts\\[2pt]\normalsize\footnotesize\texttt{vela\_ai\_agent}\\\scriptsize dashboard, analyst};
+  \node[pipe]  (gateway)  at (9.8,0)      {Gateway (FastAPI)\\\scriptsize bridge, snapshot API,\\pusher};
+  \node[pipe]  (kafka)    at (14,0)     {Kafka\\\scriptsize topic \texttt{vela.events.v1}};
+  \node[pipe]  (gen)      at (14,2.4)   {Synthetic generator};
+  \node[pipe]  (spark)    at (14,-3.1)  {Spark Structured\\Streaming};
+  \node[store] (hdfs)     at (18,-3.1){HDFS\\\scriptsize Parquet history,\\checkpoints};
+  \node[store] (adb)      at (9.8,-3.1)   {Analytics\\PostgreSQL\\\scriptsize metrics, alerts};
+  \node[box]   (viewer)   at (4.6,-3.1) {Viewer page,\\Grafana (optional)};
+  \node[box]   (llm)      at (4.6,2.9)  {LLM provider\\\scriptsize tool calling};
+
+  \draw[flow] (browser) -- node[lbl, above=2pt] {events after\\consent} (odoo);
+  \draw[flow] ([yshift=4mm]odoo.east) -- node[lbl, above=1pt] {outbox batches} ([yshift=4mm]gateway.west);
+  \draw[back] ([yshift=-4mm]gateway.west) -- node[lbl, below=1pt] {results push} ([yshift=-4mm]odoo.east);
+  \draw[flow] (gateway) -- node[lbl, above=2pt] {produce} (kafka);
+  \draw[flow] (gen) -- node[lbl, right=2pt] {direct} (kafka);
+  \draw[flow] (gen.west) -| node[lbl, pos=0.25, above=1pt] {or via HTTP} (gateway.north);
+  \draw[flow] (kafka) -- node[lbl, right=2pt] {consume,\\replay} (spark);
+  \draw[flow] (spark) -- node[lbl, above=2pt] {write} (hdfs);
+  \draw[flow] (spark) -- node[lbl, above=2pt] {upsert} (adb);
+  \draw[back] (adb) -- node[lbl, right=2pt] {read-only\\views} (gateway);
+  \draw[back] (adb) -- node[lbl, above=2pt] {read} (viewer);
+  \draw[flow, <->] (odoo) -- node[lbl, right=2pt] {question,\\tool calls} (llm);
+
+  \begin{scope}[on background layer]
+    \node[draw, dotted, rounded corners, fit=(gateway)(kafka)(gen)(spark)(hdfs)(adb), inner sep=6pt,
+      label={[font=\scriptsize]below:\path{pipeline/} (compose project \texttt{vela-pipeline})}] {};
+  \end{scope}
+\end{tikzpicture}}
+\caption{Global architecture of CommercePulse. Solid arrows carry events, dashed arrows carry
+computed results. After \texttt{docs/plans/0002-pipeline.md}~§1.}
+\label{fig:architecture}
+\end{figure}
+
+The system has five layers.
+
+\begin{itemize}
+  \item \textbf{Capture (Odoo, \texttt{vela\_analytics}).} A script in the shop pages sends
+  interactions of consenting visitors to an intake route, which validates them. Business facts
+  that the browser cannot be trusted with (search results, cart additions, checkout errors,
+  confirmed orders) are emitted by the Odoo server itself. Each event is stored together with
+  an outbox row in the same database transaction.
+  \item \textbf{Transport (gateway and Kafka).} A background job in Odoo sends the outbox in
+  batches over HTTP to the gateway, which validates every event again and writes it to the Kafka
+  topic \texttt{vela.events.v1}. Kafka keeps the events for 7 days and allows any consumer to
+  replay them.
+  \item \textbf{Processing (Spark).} A Structured Streaming job validates, deduplicates and
+  aggregates the events in 5-minute windows and applies the anomaly rules. Invalid events go to
+  a quarantine area with their reason. A daily batch job computes session-level funnels and
+  baselines from the stored history.
+  \item \textbf{Storage and serving (HDFS and PostgreSQL).} Cleaned events are stored on HDFS as
+  Parquet files partitioned by date, next to the streaming checkpoints. Indicators and alerts are
+  upserted into a separate PostgreSQL database and exposed through read-only views to the
+  snapshot API, the viewer page and Grafana.
+  \item \textbf{Decision (Odoo, \texttt{vela\_ai\_agent}).} The analyst reads the indicators and
+  alerts, adds the related Odoo records (orders, stock, purchases), explains the anomaly and
+  proposes an action for approval. \todo{agent design: plan 0003 (LLM provider, tool list,
+  screens)}
+\end{itemize}
+
+The Odoo addons also compute the same indicators and alerts locally, every five minutes, from
+the events stored in Odoo. This local computation is the fallback required by FR-07: when the
+pipeline is off or stale, Odoo shows its own results and says so.
+
+\subsection{Deployment}
+\label{subsec:deployment}
+
+Everything runs with Docker Compose on one laptop. There are two Compose projects. The root
+project runs Odoo and its PostgreSQL database; the \path{pipeline/} project runs the gateway,
+Kafka, Spark, HDFS and the analytics database. Both join one Docker network,
+\texttt{vela\_net}, whose name is fixed so that the pipeline finds Odoo whatever folder the
+repository was cloned into. All images are official images pinned by version and digest, and
+every container has a memory limit. Table~\ref{tab:profiles} shows the pipeline profiles: a
+developer starts only the part a task needs, since the full stack is heavy for a laptop
+(the specification prefers 16 GB of memory for the complete demonstration).
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{2.6cm}@{}}
+\toprule
+\textbf{Profile} & \textbf{Services} & \textbf{Memory (planned)} \\
+\midrule
+\texttt{core}   & Kafka (single broker, KRaft mode), gateway & about 1.2 GB \\
+\texttt{stream} & \texttt{core} plus analytics database, Spark master and worker, streaming job; history on a local volume & about 5 GB \\
+\texttt{full}   & \texttt{stream} plus HDFS NameNode and DataNode, daily-job scheduler; history on HDFS & about 6.5 GB \\
+\bottomrule
+\end{tabularx}
+\caption{Pipeline profiles and planned memory budget (\texttt{docs/plans/0002-pipeline.md}~§3)}
+\label{tab:profiles}
+\end{table}
+
+Odoo listens on the local interface only, and only the real database is reachable over HTTP;
+a second, throwaway database is used from the command line to try every change first. The
+pipeline exposes its ports on the local interface only.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Contracts between the components}
+\label{sec:contracts}
+
+The two projects meet only through four contracts, written down in the repository
+(\path{.claude/rules/tracking-contract.md}) and changed only through an architecture decision
+record. Table~\ref{tab:contracts} summarises them.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Contract} & \textbf{Producer $\rightarrow$ consumer} & \textbf{Guarantee} \\
+\midrule
+Event envelope \texttt{vela.events.v1} & Odoo or generator $\rightarrow$ Kafka $\rightarrow$ Spark & Versioned JSON; stable \texttt{event\_id}; \texttt{order\_confirmed} from the server only; at least once, deduplicated by Spark \\
+Bridge \path{POST /v1/events} & Odoo outbox $\rightarrow$ gateway & Bearer token; one result per event (accepted or rejected with a reason); Kafka down gives an error and Odoo retries \\
+Results push & gateway $\rightarrow$ Odoo & Bearer token; keyed upserts of metric and alert rows with \texttt{source=pipeline}, plus a heartbeat \\
+Snapshot API & analytics database $\rightarrow$ viewer, external checks & Read-only token; metric windows, alerts, freshness; no raw events, no personal data \\
+\bottomrule
+\end{tabularx}
+\caption{Contracts between the components (after \texttt{docs/specs/03-combined-architecture.md}~§3)}
+\label{tab:contracts}
+\end{table}
+
+\subsection{Event envelope}
+\label{subsec:envelope}
+
+Every event, whether it comes from a browser, from the Odoo server or from the generator, has
+the same envelope. Table~\ref{tab:envelope} gives its fields. The \texttt{event} field takes
+one of seven business types (\texttt{page\_view}, \texttt{product\_view}, \texttt{search},
+\texttt{add\_to\_cart}, \texttt{checkout\_started}, \texttt{checkout\_error},
+\texttt{order\_confirmed}) or \texttt{click} for any other tracked control, whose stable
+identifier is then given in \texttt{track} (for example \texttt{hero.cta.shop\_now}).
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Field} & \textbf{Rule} \\
+\midrule
+\texttt{v} & Schema version, an integer; only version~1 is accepted. \\
+\texttt{event\_id} & UUID set by the emitter, stable across retries; the deduplication key. \\
+\texttt{event}, \texttt{track} & Event type; tracked control identifier (\texttt{area.component.action}). \\
+\texttt{ts} & Time the event occurred, in UTC (e.g. \texttt{2026-11-15T10:00:00.000Z}). \\
+\texttt{session} & Random identifier of the visit, stored in an optional cookie; required, except on \texttt{order\_confirmed} without consent. \\
+\texttt{visitor} & Keyed hash (HMAC-SHA256) of Odoo's visitor token, computed by the server; the real token never leaves Odoo. \\
+\texttt{website\_id}, \texttt{page}, \texttt{ref} & Website; page path without query string; referrer host only. \\
+\texttt{product}, \texttt{variant}, \texttt{category}, \texttt{position} & Product reference (SKU, never a database id), exact variant, category slug, position in a list. \\
+\texttt{device}, \texttt{source}, \texttt{region} & Device class, sanitised traffic source, country-level region. \\
+\texttt{quantity}, \texttt{search\_results\_count}, \texttt{error\_code} & Bounded numbers; a controlled error code on \texttt{checkout\_error}. \\
+\texttt{is\_synthetic}, \texttt{origin} & Test events are flagged; origin is \texttt{browser}, \texttt{server} or \texttt{demo}. \\
+\bottomrule
+\end{tabularx}
+\caption{Fields of the event envelope \texttt{vela.events.v1} (\texttt{.claude/rules/tracking-contract.md})}
+\label{tab:envelope}
+\end{table}
+
+The same validation function checks every envelope in two places: in Odoo before an event
+enters the outbox, and in the gateway before it enters Kafka. The two copies of this function
+are byte-identical, and a shared file of valid and invalid example envelopes, each with its
+expected rejection reason, is run by the test suites of both sides. A change of the contract
+therefore fails the tests until both sides agree.
+
+\subsection{Indicators and alerts}
+\label{subsec:metrics_contract}
+
+Indicators and alerts have one shape, whether Odoo or Spark computes them, so that the AI
+analyst reads them the same way. An indicator row is identified by its key, its 5-minute
+window aligned on UTC clock time, its segment (for example \texttt{all},
+\texttt{device:mobile} or \texttt{product:VT-LAP-001}), its source (\texttt{local} or
+\texttt{pipeline}) and its dataset (\texttt{real} or \texttt{demo}). It stores a numerator, a
+denominator and their value. The indicators are event counts per type, the ratio of checkout
+errors to checkout starts, cart additions per product and searches with zero results.
+
+An alert is raised when an indicator departs from its baseline, the mean of the previous 12
+windows, by more than a threshold and with a minimum sample size. Three alert types exist:
+checkout error spike, demand spike and zero-result search spike. Each alert keeps its measured
+value, baseline, threshold, sample size, rule and evidence, which is what the AI analyst cites.
+Event ratios are not presented as session conversion rates: the true session conversion is
+computed by the daily batch job (\path{docs/specs/02-big-data.md}~§5).
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{End-to-end scenario and failure modes}
+\label{sec:scenario}
+
+\subsection{Scenario: a checkout anomaly}
+\label{subsec:scenario}
+
+The combined defence follows one business story (\path{docs/specs/03-combined-architecture.md}~§4):
+
+\begin{enumerate}
+  \item Visitors accept optional cookies and use the shop. Odoo records their events and the
+  server-side facts, and its outbox sends them to the gateway; a failed send stays queued.
+  \item Kafka receives the events, keyed by session. Spark validates them, removes duplicates
+  and counts them in 5-minute windows.
+  \item A checkout failure spike is injected. Spark stores the history on HDFS, measures the
+  abnormal error ratio and writes the alert to the analytics database.
+  \item The gateway pushes the new indicators and alerts to Odoo, which marks them as coming
+  from the pipeline.
+  \item The manager asks the analyst why checkouts are failing. The analyst cites the alert, its
+  windows and counts, and the related orders, and proposes a follow-up task.
+  \item The manager reviews and approves the task. Nothing is executed before that approval.
+\end{enumerate}
+
+\subsection{Failure modes}
+\label{subsec:failures}
+
+Table~\ref{tab:failures} lists the expected behaviour when a component fails. The common rule
+is that no failure of the analytics may reach the customer: the shop never waits for the
+pipeline or the AI provider.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Failure} & \textbf{Expected behaviour} \\
+\midrule
+Kafka or gateway down & Checkout works. Outbox rows stay pending and are retried with growing delays, up to 60 minutes; after 20 attempts a row is marked dead and can be retried by hand. \\
+Spark stopped or killed & Kafka keeps the events. On restart, Spark resumes from its checkpoints; keyed upserts prevent double counting (BD-04). \\
+Late events & Within the 10-minute watermark they update the live windows; after it they are still stored, and the daily aggregates of their date are recomputed. \\
+Invalid events & Rejected by Odoo or the gateway with a reason; any that reach Spark go to quarantine and are never counted. \\
+Odoo down & The pipeline keeps running; the pusher retries and catches up when Odoo is back. \\
+Pipeline stale & Odoo shows its local indicators and marks the pipeline as stale when its heartbeat is older than 15 minutes (IN-04). \\
+AI provider down & The dashboard and alerts stay available; only the explanations are unavailable. \\
+\bottomrule
+\end{tabularx}
+\caption{Failure modes and expected behaviour (\texttt{docs/plans/0001-vela-analytics.md}~§8,
+\texttt{docs/plans/0002-pipeline.md}~§2)}
+\label{tab:failures}
+\end{table}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Main design decisions}
+\label{sec:decisions}
+
+Each structural choice is recorded as an architecture decision record in \path{docs/adr/},
+with its context, consequences and the alternatives that were rejected.
+Table~\ref{tab:decisions} summarises those that shape the architecture.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{ADR} & \textbf{Decision} & \textbf{Main alternative rejected, and why} \\
+\midrule
+\texttt{0001} & One repository for the shop, the addons, the pipeline and the documents; Odoo's source stays in its official image. & One repository per part: the shared contracts would drift. \\
+\texttt{0004} & Identical environments built from git: pinned images, every app and setting declared in \texttt{vela\_setup}, a drift check. & Sharing database dumps: large, contain personal data, conflict on every change. \\
+\texttt{0008} & One vocabulary: the specifications use the repository's names and one event envelope. & Two naming schemes mapped in the bridge: two vocabularies to maintain. \\
+\texttt{0010} & Transactional outbox in Odoo, delivered over HTTP to a bridge; consent from Odoo's cookie bar; hashed visitor identifier. & A Kafka client inside Odoo: a custom image to build and keep in sync. \\
+\texttt{0011} & One gateway for the bridge, the snapshot API and the results push; Spark is the only deduplication point; results pushed to Odoo. & Odoo pulling the snapshot API, as first specified: a second client and schedule in Odoo for a push contract that already exists. \\
+\bottomrule
+\end{tabularx}
+\caption{Architecture decisions (\texttt{docs/adr/})}
+\label{tab:decisions}
+\end{table}
+
+One decision departs from the specification on purpose. The combined specification describes
+Odoo \emph{pulling} a snapshot from the analytics API. The design \emph{pushes} the results to
+Odoo instead, through an authenticated route of \texttt{vela\_analytics}
+(\path{docs/plans/0002-pipeline.md}, decision P4). The push reuses the outbox pattern in the
+other direction: the pipeline keeps a cursor, retries with backoff, and Odoo never waits on the
+pipeline. The read-only snapshot API is kept for the viewer and for checks without Odoo, so the
+contract of the specification is still available.
+
+\section*{Conclusion}
+\addcontentsline{toc}{section}{Conclusion}
+
+CommercePulse is specified as two independent projects joined by four written contracts: an
+event envelope, a delivery bridge, a results push and a read-only snapshot API. Each part can
+be run and assessed alone, and no failure of the analytics can reach the shop's checkout. The
+next chapters describe the realisation of each part: the shop and the
+\texttt{vela\_analytics} addon, then the data pipeline, then the AI analyst.

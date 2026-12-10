@@ -11,9 +11,9 @@ A number in a chapter is SUPPORTED when either
     value, with where it comes from (command, test output, file path).
 Otherwise it is reported as UNSUPPORTED with file and line.
 
-Ignored: numbers inside \\cite/\\ref/\\label/\\todo/\\gls/\\url, LaTeX lengths (3cm, 0.4\\textwidth),
+Ignored: numbers inside \\cite/\\ref/\\label/\\todo/\\gls/\\url/\\texttt/\\path, LaTeX lengths (3cm, 0.4\\textwidth),
 numbers glued to letters (GA4, p99, Recall@20, H2), enumerators (1), years 1900-2099,
-and 0/1.
+0/1, section references (§5) and TikZ drawings (coordinates).
 
 Fix an UNSUPPORTED number by citing its source, adding it to evidence.md WITH its real source,
 or softening the sentence. Never add a value to evidence.md to make this pass.
@@ -27,7 +27,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2] / "report"
 STRIP = re.compile(r"\\(cite[a-z]*|ref|pageref|label|todo|gls[a-z]*|url|input|include"
-                   r"|addcontentsline|caption\[|texttt)\s*(\[[^\]]*\])?\{[^{}]*\}")
+                   r"|addcontentsline|caption\[|texttt|path)\s*(\[[^\]]*\])?\{[^{}]*\}")
 NUMBER = re.compile(r"(?<![\w@.\-$])\$?(\d+(?:[.,]\d+)?)(?![\w@]|\.\d)")
 LENGTH = re.compile(r"\d+(?:\.\d+)?\s*(cm|mm|pt|em|ex)\b|\d*\.?\d+\\(text|line)width")
 
@@ -47,8 +47,14 @@ def units(text):
     """Yield (line number, unit): each table row, and each sentence or \\item of a paragraph."""
     lines = text.splitlines()
     para, para_start = [], 0
+    in_tikz = False
     for lineno, line in enumerate(lines + [""], 1):
         code = "" if line.lstrip().startswith("%") else re.sub(r"(?<!\\)%.*", "", line)
+        if "\\begin{tikzpicture}" in code:
+            in_tikz = True
+        if in_tikz:
+            in_tikz = "\\end{tikzpicture}" not in code
+            code = ""  # drawing coordinates, not claims
         if re.match(r"\s*\\(begin|end)\{tabular", code):
             code = ""  # column spec, not prose
         if "&" in code:
@@ -79,6 +85,7 @@ def audit(path, evidence):
         cited = "\\cite" in unit
         clean = LENGTH.sub(" ", STRIP.sub(" ", unit))
         clean = re.sub(r"\(\d\)", " ", clean)  # enumerators (1) (2)
+        clean = re.sub(r"§~?\d+(\.\d+)*", " ", clean)  # section references
         for raw in NUMBER.findall(clean):
             value = raw.replace(",", "")
             if value in {"0", "1"} or (len(value) == 4 and value.isdigit()
