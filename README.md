@@ -55,7 +55,8 @@ To share a data snapshot: `./scripts/backup.sh CommercePulse`, send the folder p
 
 ```bash
 ./scripts/pipeline.sh up core       # Kafka + gateway (≈ 1.2 GB RAM); creates pipeline/.env, syncs tokens
-./scripts/pipeline.sh up full       # + HDFS, Spark and the streaming job (≈ 2.5 GB used, 6.4 GB limits)
+./scripts/pipeline.sh up stream     # + analytics-db, Spark: 5-min metrics, alerts, viewer at http://127.0.0.1:8090/
+./scripts/pipeline.sh up full       # stream + HDFS (≈ 2.8 GB used, 6.6 GB limits)
 ./scripts/pipeline.sh gen checkout_error_spike --seed 1    # synthetic traffic
 ./scripts/pipeline.sh status        # health, events per Kafka partition, HDFS sizes
 ./scripts/pipeline.sh down          # stop, data kept
@@ -79,7 +80,7 @@ addons/
   vela_theme/          look & feel (Sidi Bou Said palette, Archivo, glass header, motion)
   vela_tech_catalog/   demo catalog (JSON + loader + real CC-licensed images)
   vela_analytics/      consent-aware event tracking (vela.events.v1), outbox, metrics, alerts
-pipeline/            Kafka, gateway, Spark, HDFS (step 3, phases A–B): ./scripts/pipeline.sh up core|full · see pipeline/README.md
+pipeline/            Kafka, gateway, Spark, HDFS, analytics-db (step 3, phases A–C): ./scripts/pipeline.sh up core|stream|full · see pipeline/README.md
 scripts/             setup · update · drift · backup · restore · screenshot · analytics_demo · pipeline.sh · report.sh · report/ · catalog/
 docs/                adr/ (decisions), specs/ (requirements), plans/ (implementation plans)
 report/              academic report (LaTeX, ITBS template): build with ./scripts/report.sh → report/build/rapport.pdf
@@ -94,8 +95,9 @@ Every pull request and push to `main` runs `.github/workflows/ci.yml`:
 |---|---|
 | Lint & static checks | ruff, XML/JSON/Python syntax, addon manifests, `vela_setup` depends on every addon, shellcheck, guard-hook tests, catalog validation, image credits up to date, workflow lint, compose validity |
 | Secret scan | gitleaks over the full git history |
-| Pipeline unit tests | pytest in `pipeline/tests`: envelope validation identical to Odoo's (shared fixture), gateway bridge contract with a fake Kafka, generator, `catalog.json` up to date |
-| Spark tests | builds the Spark image and runs, inside it, the ingest job tests (clean/quarantine split, UTC date partitions, a streaming run resumed from its checkpoint) and the schema parity on the image's Python 3.10 |
+| Pipeline unit tests | pytest in `pipeline/tests`: envelope validation and alert rules identical to Odoo's, gateway bridge contract, snapshot paging, health and lag (fake Kafka and DB), generator, `catalog.json` up to date |
+| Spark tests | builds the Spark image and runs, inside it, the ingest job tests (clean/quarantine split, UTC date partitions, a streaming run resumed from its checkpoint), the windows query (rule parity with Odoo, dedup and watermark) and the schema parity on the image's Python 3.10 |
+| Pipeline smoke | profile `stream` on the runner: one event through the gateway → Kafka → Spark → visible in `/v1/snapshot/metrics` |
 | Build store from scratch | `setup.sh` on a clean runner → `update.sh` (idempotent) → `drift.sh` → smoke test → `page_check.mjs --strict` on 6 pages × 3 widths × light/dark. Screenshots and Odoo log uploaded as artifacts |
 
 `.github/workflows/report.yml` runs only when `report/` or its scripts change: every `\cite` key

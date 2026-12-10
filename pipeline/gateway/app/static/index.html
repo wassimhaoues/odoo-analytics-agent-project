@@ -1,0 +1,241 @@
+<!doctype html>
+<!-- Pipeline viewer (plan 0002 P10, BD-05): what Spark computed, without Odoo.
+     Static page, no build step; reads GET /viewer/data every 15 s. All text set with textContent. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vela pipeline · viewer</title>
+<style>
+  :root {
+    /* vela_theme dark tokens (addons/vela_theme/static/src/scss/tokens.scss) */
+    --surface-primary: #0E1726; --surface-secondary: #16223A; --surface-raised: #1B2944;
+    --text-primary: #F1F3EF; --text-muted: #A9B4C8; --border-subtle: rgba(241, 243, 239, .12);
+    --accent-primary: #5AA2F0; --state-success: #5BC98A; --state-warning: #E8B44A;
+    --state-danger: #F08A80;
+    --mono: ui-monospace, "JetBrains Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--surface-primary); color: var(--text-primary);
+         font: 15px/1.5 var(--sans); }
+  main { max-width: 1200px; margin: 0 auto; padding: 32px 24px 64px; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-bottom: 32px; }
+  h1 { font-size: 28px; letter-spacing: -.02em; line-height: 1.1; margin: 0; flex: 1; }
+  h1 small { display: block; font: 13px var(--mono); color: var(--text-muted);
+             letter-spacing: 0; margin-top: 8px; }
+  h2 { font: 600 13px var(--mono); text-transform: uppercase; letter-spacing: .08em;
+       color: var(--text-muted); margin: 40px 0 16px; }
+  .pill { font: 600 13px var(--mono); padding: 4px 12px; border-radius: 999px;
+          border: 1px solid currentColor; }
+  .ok { color: var(--state-success); } .warn { color: var(--state-warning); }
+  .bad { color: var(--state-danger); } .muted { color: var(--text-muted); }
+  .toggle { display: inline-flex; margin: 0; padding: 0; min-width: 0; border: 1px solid var(--border-subtle); border-radius: 8px;
+            overflow: hidden; }
+  .toggle button { font: 13px var(--mono); background: none; color: var(--text-muted);
+                   border: 0; padding: 8px 16px; cursor: pointer; }
+  .toggle button[aria-pressed="true"] { background: var(--surface-raised);
+                                        color: var(--text-primary); }
+  .toggle button:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: -2px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
+  .tile { background: var(--surface-secondary); border: 1px solid var(--border-subtle);
+          border-radius: 16px; padding: 16px 24px; }
+  .tile b { display: block; font: 600 32px/1.2 var(--mono); font-variant-numeric: tabular-nums;
+            margin-top: 8px; letter-spacing: -.02em; }
+  .tile span { font-size: 13px; color: var(--text-muted); }
+  .wrap { overflow-x: auto; border: 1px solid var(--border-subtle); border-radius: 16px; }
+  table { border-collapse: collapse; width: 100%; font: 13px var(--mono);
+          font-variant-numeric: tabular-nums; }
+  th, td { padding: 8px 12px; text-align: right; white-space: nowrap;
+           border-bottom: 1px solid var(--border-subtle); }
+  th { color: var(--text-muted); font-weight: 500; background: var(--surface-secondary); }
+  th:first-child, td:first-child { text-align: left; }
+  tr:last-child td { border-bottom: 0; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  @media (max-width: 800px) { .grid2 { grid-template-columns: 1fr; } }
+  .bar { display: grid; grid-template-columns: 140px 1fr 48px; gap: 8px; align-items: center;
+         font: 13px var(--mono); margin-bottom: 8px; }
+  .bar i { display: block; height: 8px; border-radius: 4px; background: var(--accent-primary); }
+  .bar em { font-style: normal; text-align: right; font-variant-numeric: tabular-nums; }
+  .alert { background: var(--surface-secondary); border: 1px solid var(--border-subtle);
+           border-left: 4px solid var(--state-warning); border-radius: 8px;
+           padding: 16px; margin-bottom: 8px; }
+  .alert.high { border-left-color: var(--state-danger); }
+  .alert p { margin: 4px 0 0; font: 13px var(--mono); color: var(--text-muted); }
+  .empty { color: var(--text-muted); font-size: 14px; padding: 16px 0; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden;
+             clip-path: inset(50%); white-space: nowrap; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Vela pipeline<small id="sub">Kafka → Spark → analytics-db, without Odoo</small></h1>
+    <span id="status" class="pill muted">loading…</span>
+    <fieldset class="toggle">
+      <legend class="sr-only">Dataset</legend>
+      <button type="button" data-dataset="real" aria-pressed="true">real</button>
+      <button type="button" data-dataset="demo" aria-pressed="false">demo</button>
+    </fieldset>
+  </header>
+
+  <section class="tiles" aria-label="Health">
+    <div class="tile"><span>Heartbeat (last Spark progress)</span><b id="t-heartbeat">–</b></div>
+    <div class="tile"><span>Kafka lag (records not in metrics)</span><b id="t-lag">–</b></div>
+    <div class="tile"><span>Last 5-minute window</span><b id="t-window">–</b></div>
+    <div class="tile"><span id="t-q-label">Quarantined records</span><b id="t-quarantine">–</b></div>
+  </section>
+
+  <h2>Last hour, 5-minute windows (segment all)</h2>
+  <div class="wrap"><table>
+    <thead><tr><th scope="col">window (UTC)</th><th scope="col">page views</th>
+      <th scope="col">product views</th><th scope="col">searches</th><th scope="col">0-result</th>
+      <th scope="col">add to cart</th><th scope="col">checkouts</th><th scope="col">errors</th>
+      <th scope="col">error ratio</th><th scope="col">orders</th></tr></thead>
+    <tbody id="windows"></tbody>
+  </table></div>
+
+  <div class="grid2">
+    <section><h2>Alerts, last 24 h</h2><div id="alerts"></div></section>
+    <section><h2>Add to cart by product, last hour</h2><div id="products"></div></section>
+  </div>
+
+  <h2>Streaming queries</h2>
+  <div class="wrap"><table>
+    <thead><tr><th scope="col">query</th><th scope="col">state</th><th scope="col">batch</th>
+      <th scope="col">rows</th><th scope="col">rows/s</th><th scope="col">age</th></tr></thead>
+    <tbody id="queries"></tbody>
+  </table></div>
+</main>
+<script type="module">
+// same order as the windows table header
+const COLS = [
+  "events.page_view", "events.product_view", "events.search", "search_zero_results",
+  "events.add_to_cart", "events.checkout_started", "events.checkout_error",
+  "checkout_error_ratio", "events.order_confirmed",
+];
+let dataset = "real";
+const $ = (id) => document.getElementById(id);
+const hhmm = (iso) => iso ? iso.slice(11, 16) : "–";
+
+function el(tag, text, cls) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (cls) node.className = cls;
+  return node;
+}
+function row(cells) {
+  const tr = el("tr");
+  cells.forEach((c) => tr.append(el("td", c)));
+  return tr;
+}
+function age(s) {
+  if (s === null || s === undefined) return "–";
+  if (s < 120) return `${s} s`;
+  if (s < 7200) return `${Math.round(s / 60)} min`;
+  return `${Math.round(s / 3600)} h`;
+}
+
+function renderHealth(h) {
+  const status = $("status");
+  if (h.analytics_db !== "up") {
+    status.textContent = h.analytics_db === "absent" ? "no analytics-db (profile core)" : "analytics-db down";
+    status.className = "pill bad";
+  } else {
+    status.textContent = h.stale ? "stale" : "live";
+    status.className = "pill " + (h.stale ? "warn" : "ok");
+  }
+  $("t-heartbeat").textContent = age(h.heartbeat_age_s);
+  $("t-lag").textContent = h.lag ?? "–";
+  $("t-window").textContent = hhmm(h.last_window?.[dataset]);
+  $("t-quarantine").textContent = h.quarantine ? h.quarantine.rows : "–";
+  $("t-q-label").textContent = h.quarantine
+    ? `Quarantined since ${hhmm(h.quarantine.since)} UTC` : "Quarantined records";
+  const q = $("queries");
+  q.replaceChildren();
+  for (const [name, s] of Object.entries(h.queries).sort()) {
+    q.append(row([name, s.kind + (s.error ? " (error)" : ""), s.batch ?? "–",
+                  s.input_rows ?? "–", s.rows_per_s ?? "–", age(s.age_s)]));
+  }
+}
+
+function renderWindows(metrics) {
+  const byWindow = new Map();
+  for (const m of metrics) {
+    if (!byWindow.has(m.window_start)) byWindow.set(m.window_start, {});
+    byWindow.get(m.window_start)[m.metric_key] = m;
+  }
+  const t = $("windows");
+  t.replaceChildren();
+  if (!byWindow.size) {
+    const empty = row(["no windows yet: send traffic (pipeline.sh gen normal)"]);
+    empty.firstChild.colSpan = COLS.length + 1;
+    t.append(empty);
+    return;
+  }
+  for (const [ws, keys] of [...byWindow].reverse()) {
+    t.append(row([hhmm(ws), ...COLS.map((k) => {
+      const m = keys[k];
+      if (!m) return "0";
+      return k === "checkout_error_ratio"
+        ? `${(m.value * 100).toFixed(1)} % (${m.numerator}/${m.denominator})` : String(m.value);
+    })]));
+  }
+}
+
+function renderAlerts(alerts) {
+  const box = $("alerts");
+  box.replaceChildren();
+  if (!alerts.length) { box.append(el("p", "No alert in the last 24 hours.", "empty")); return; }
+  for (const a of alerts) {
+    const card = el("article", undefined, "alert" + (a.severity === "high" ? " high" : ""));
+    const title = el("strong", `${a.alert_type.replaceAll("_", " ")} · ${a.segment}`);
+    card.append(title,
+      el("p", `${hhmm(a.window_start)} UTC · ${a.severity} · measured ${+a.measured.toFixed(4)}`
+        + ` vs baseline ${+a.baseline.toFixed(4)} (threshold ${+a.threshold.toFixed(4)}), n=${a.sample_size}`),
+      el("p", Object.entries(a.evidence).filter(([k]) => k !== "window_start")
+        .map(([k, v]) => `${k}=${Array.isArray(v) ? "[" + v.join(", ") + "]" : v}`).join(" · ")));
+    box.append(card);
+  }
+}
+
+function renderProducts(products) {
+  const box = $("products");
+  box.replaceChildren();
+  if (!products.length) { box.append(el("p", "No add to cart in the last hour.", "empty")); return; }
+  const top = Math.max(...products.map((p) => p.adds));
+  for (const p of products) {
+    const line = el("div", undefined, "bar");
+    const bar = el("i");
+    bar.style.width = `${Math.max(2, (100 * p.adds) / top)}%`;
+    const track = el("span"); track.append(bar);
+    line.append(el("span", p.segment.replace("product:", "")), track, el("em", String(p.adds)));
+    box.append(line);
+  }
+}
+
+async function refresh() {
+  try {
+    const resp = await fetch(`/viewer/data?dataset=${dataset}`, { cache: "no-store" });
+    const data = await resp.json();
+    renderHealth(data.health);
+    renderWindows(data.metrics);
+    renderAlerts(data.alerts);
+    renderProducts(data.products);
+  } catch (err) {
+    console.warn("viewer refresh failed", err);
+    $("status").textContent = "gateway unreachable";
+    $("status").className = "pill bad";
+  }
+}
+
+document.querySelectorAll("[data-dataset]").forEach((b) => b.addEventListener("click", () => {
+  dataset = b.dataset.dataset;
+  document.querySelectorAll("[data-dataset]").forEach((o) => o.setAttribute("aria-pressed", String(o === b)));
+  refresh();
+}));
+await refresh();
+setInterval(refresh, 15000);
+</script>
+</body>
+</html>

@@ -7,6 +7,8 @@ backups/*
 !backups/.gitkeep
 *.dump
 *.sql
+# analytics-db schema, not a dump
+!pipeline/sql/*.sql
 *.sql.gz
 *.tar.gz
 

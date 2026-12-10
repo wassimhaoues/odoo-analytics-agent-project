@@ -27,8 +27,10 @@ class KafkaSink:
         from confluent_kafka import Producer  # imported here so tests run without librdkafka
 
         self.topic = topic
+        self.bootstrap = bootstrap or os.environ.get("KAFKA_BOOTSTRAP", "kafka:9092")
+        self._offsets_client = None
         self.producer = Producer({
-            "bootstrap.servers": bootstrap or os.environ.get("KAFKA_BOOTSTRAP", "kafka:9092"),
+            "bootstrap.servers": self.bootstrap,
             "enable.idempotence": True,
             "acks": "all",
             "linger.ms": 5,
@@ -58,6 +60,22 @@ class KafkaSink:
             raise SinkUnavailable(f"{remaining} record(s) not acknowledged")
         if errors:
             raise SinkUnavailable(f"delivery failed: {errors[0]}")
+
+    def end_offsets(self):
+        """{partition: (earliest, end)} of the topic, for the lag in /v1/health; None on error."""
+        from confluent_kafka import Consumer, KafkaException, TopicPartition
+
+        try:
+            if self._offsets_client is None:
+                self._offsets_client = Consumer({
+                    "bootstrap.servers": self.bootstrap, "group.id": "vela-gateway-lag",
+                    "enable.auto.commit": False, "client.id": "vela-gateway-lag"})
+            meta = self._offsets_client.list_topics(topic=self.topic, timeout=3)
+            return {p: self._offsets_client.get_watermark_offsets(
+                        TopicPartition(self.topic, p), timeout=3)
+                    for p in meta.topics[self.topic].partitions}
+        except (KafkaException, KeyError):  # lag is informative: unknown, not an error
+            return None
 
     def ready(self):
         """Broker reachable (metadata within 3 s)."""
