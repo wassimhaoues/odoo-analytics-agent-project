@@ -1,7 +1,7 @@
 # Plan 0002: the big-data pipeline (Kafka → Spark → HDFS)
 
-- Status: rev. 4 (decisions agreed 2026-11-26; Wassim's review of 2026-11-29 addressed, §16;
-  phase B as built, §14.1; phase C as built, §14.2)
+- Status: rev. 5 (decisions agreed 2026-11-26; Wassim's review of 2026-11-29 addressed, §16;
+  phase B as built, §14.1; phase C as built, §14.2; phase D as built, §14.3)
 - Spec: [docs/specs/02-big-data.md](../specs/02-big-data.md) (BD-01…06),
   [03-combined-architecture.md](../specs/03-combined-architecture.md) (snapshot API, fallback, IN-01…04)
 - Contracts: [.claude/rules/tracking-contract.md](../../.claude/rules/tracking-contract.md)
@@ -373,6 +373,56 @@ README, CLAUDE.md roadmap and repo map, infra/testing rules, `.env.example` upda
   without Odoo (BD-05); one bad Kafka record → 1 quarantined row; `scripts/ci/pipeline_smoke.sh`
   passes on profile stream (≈ 2.3 GB used).
 
+### 14.3 Phase D as built (2026-12-09), and what changed
+
+- **Daily job** `spark/daily.py`: per date, clean Parquet → `dropDuplicates(["event_id"])` →
+  `daily_funnel` (distinct sessions per step, `conversion` = ordered sessions / sessions,
+  `cart_to_order` = ordered / add-to-cart sessions) and `daily_baseline` (per metric of
+  `spark/windows.py`: the day's 288 slots, mean, σ, max, total; `checkout_error_ratio` over
+  the slots with checkout starts), both replaced in **one transaction** per date
+  (`batch_run` records each run). Retention (P15) at the end of every run: Parquet partitions
+  `date=` older than 90 days (Hadoop FS API, works on `file://` and HDFS), metric/alert/hourly
+  rows 90 days, daily rows 1 year. Readers set `spark.sql.files.ignoreMissingFiles` (the file
+  sink's `_spark_metadata` still lists deleted files).
+- **Scheduler in Spark local mode**, not on the cluster: the worker's 1 GB of executor memory is
+  taken by the streaming job, so a second application would wait forever. `spark/scheduler.py`
+  checks due dates with psycopg alone every hour and only then starts `spark-submit --master
+  local[2]` (≈ 1 GB while a date runs, 36 MiB idle). It runs in **`stream` and `full`** (plan:
+  `full` only), so profile `stream` also gets daily aggregates. Due = dirty after its last good
+  run, the day over since 00:15 UTC, within the 90-day raw retention; "missed days" need no
+  extra rule: `dirty_date` keeps them until they run. `pipeline.sh batch [date…]` runs it now.
+- **Pusher role**: the gateway reads analytics-db for the pusher as a third role,
+  `gateway_pusher` (SELECT on `v_metric`, `v_alert`, `v_health`, `v_push_cursor`; UPDATE on
+  `push_cursor` only), password `PUSHER_DB_PASSWORD`; `api_reader` stays read-only on views.
+  `VELA_PUSH=0` (set by `pipeline.sh up core`) turns the pusher off where there is no
+  analytics-db. `rows_behind` is refreshed on failures too, so `/v1/health` shows the backlog
+  while Odoo is down.
+- **Heartbeat stored in a one-row model** `vela.analytics.heartbeat`, not `ir.config_parameter`:
+  in v20 every config-parameter write clears the registry's `stable` cache in all workers
+  (`_clear_cache_name = 'stable'`), and the pusher writes every 30 s.
+- **Odoo intake** `controllers/pipeline.py` + `services/pipeline_intake.py` (pure validation,
+  reusing the envelope's event/device/SKU/slug patterns: a row a valid event stream could not
+  produce is rejected per row, with a reason code). No `website=True` on the route (server to
+  server). Demand-spike alerts get their product from the SKU: exact `default_code`, else the
+  first variant `<sku>-…` (multi-variant templates). Odoo's **local** demand alerts don't find
+  multi-variant products (exact match only, `_record`): pre-existing, left as is.
+- **`_snapshot(dataset, since, until)`** returns metrics and alerts from one source with
+  `source`, `stale`, `pipeline_stale`, `heartbeat`, `computed_at`. Settings shows it (block
+  "Pipeline"); metric and alert lists got "Odoo (local)" / "Spark pipeline" filters.
+- **Requeue**: Outbox button "Requeue to pipeline" (rows kept local or dead) and a wizard
+  *Tracking ▸ Requeue to pipeline* by date range that also creates rows for real events whose
+  sent outbox row was already deleted (7-day retention); demo events never. Both refuse
+  unless bridge mode is on (the cron would mark them local again). `pipeline.sh up/status`
+  print the outbox counts.
+- **Grafana** `pipeline.sh up <stream|full> grafana`: datasource `analytics-db` as `api_reader`,
+  dashboard "Vela pipeline" (events per window, checkout error ratio, alerts, daily funnel,
+  streaming queries, daily runs), both provisioned from `pipeline/grafana/`. Memory limit
+  384 MB (plan: 256; ≈ 200 MiB idle).
+- **Benchmark and failure tests**: `scripts/pipeline_bench.sh`, results in
+  [docs/reports/pipeline-benchmark.md](../reports/pipeline-benchmark.md) (BD-04, BD-06,
+  IN-01…04). Found there: a generator run writes two hours of history ending now, so most of
+  a second run is past the stream's watermark (P6, by design); benchmarks use one window.
+
 ## 15. Risks and open points
 
 - **RAM**: profiles (§3) keep each phase within ~1.2 / 5 / 6.5 GB; limits per container.
@@ -390,7 +440,7 @@ README, CLAUDE.md roadmap and repo map, infra/testing rules, `.env.example` upda
 - **Network rename**: the one-time container recreation for `vela_net` is announced in the
   phase A PR body and README ("after pulling: `docker compose up -d`, then `update.sh`").
 - **Bridge contract**: confirmed by Wassim (review 2026-11-29) with the `duplicate` edit (P7).
-- **Benchmark target** (events/s, lag) set after the first measurement in phase D.
+- **Benchmark** (phase D, measured): ≈ 137 000 events drained in 28–32 s, Spark ≈ 8 000 rows/s per micro-batch on 2 cores; target for later runs: lag back to 0 within two triggers (60 s) for one window of that size ([report](../reports/pipeline-benchmark.md)).
 
 ## 16. Review of 2026-11-29 (Wassim) → where addressed
 

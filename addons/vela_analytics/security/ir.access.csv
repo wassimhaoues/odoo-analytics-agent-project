@@ -8,3 +8,5 @@ access_metric_manager,vela.analytics.metric manager,vela.analytics.metric,group_
 access_alert_user,vela.analytics.alert user,vela.analytics.alert,group_analytics_user,ru,
 access_alert_manager,vela.analytics.alert manager,vela.analytics.alert,group_analytics_manager,rud,
 access_demo_wizard_manager,vela.analytics.demo.wizard manager,vela.analytics.demo.wizard,group_analytics_manager,crud,
+access_heartbeat_user,vela.analytics.heartbeat user,vela.analytics.heartbeat,group_analytics_user,r,
+access_requeue_wizard_manager,vela.analytics.requeue.wizard manager,vela.analytics.requeue.wizard,group_analytics_manager,crud,

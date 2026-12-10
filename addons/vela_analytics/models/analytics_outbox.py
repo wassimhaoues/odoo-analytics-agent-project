@@ -2,6 +2,7 @@ import logging
 from datetime import timedelta
 
 from odoo import api, fields, models
+from odoo.exceptions import UserError
 from odoo.tools import SQL
 
 from ..services import delivery
@@ -129,6 +130,30 @@ class VelaAnalyticsOutbox(models.Model):
             "state": "pending", "attempts": 0, "next_retry_at": fields.Datetime.now(),
         })
 
+    def action_requeue(self):
+        """Manager button "Requeue to pipeline" (plan 0002 §9.1): rows kept local (delivery was
+        off) or dead → pending, so bridge mode sends them. Spark drops duplicate event_ids;
+        the daily job corrects the dates they touch."""
+        rows = self.filtered(lambda r: r.state == "dead"
+                             or (r.state == "sent" and r.channel == "local"))
+        return self._requeue_notify(rows._requeue(), self.env._("rows"))
+
+    def _requeue(self):
+        if delivery.config()[0] != "bridge":
+            raise UserError(self.env._(
+                "Kafka delivery is off. Set VELA_DELIVERY_MODE=bridge in .env, run "
+                "'docker compose up -d odoo', start the pipeline, then requeue."))
+        self.write({"state": "pending", "attempts": 0, "channel": False, "sent_at": False,
+                    "last_error": False, "next_retry_at": fields.Datetime.now()})
+        return len(self)
+
+    def _requeue_notify(self, count, what):
+        return {"type": "ir.actions.client", "tag": "display_notification", "params": {
+            "type": "success", "sticky": False,
+            "message": self.env._("%(n)s %(what)s queued for the pipeline: sent within minutes.",
+                                  n=count, what=what),
+            "next": {"type": "ir.actions.act_window_close"}}}
+
     # ---- retention ----------------------------------------------------------------------
 
     @api.model
@@ -137,3 +162,34 @@ class VelaAnalyticsOutbox(models.Model):
         old = self.search([("state", "=", "sent"), ("sent_at", "<", cutoff)], limit=10_000)
         old.unlink()
         return len(old)
+
+
+class VelaAnalyticsRequeueWizard(models.TransientModel):
+    """Requeue a date range of history to the pipeline (plan 0002 §9.1)."""
+
+    _name = "vela.analytics.requeue.wizard"
+    _description = "Requeue events to the pipeline"
+
+    date_from = fields.Datetime(required=True,
+                                default=lambda self: fields.Datetime.now() - timedelta(days=7))
+    date_to = fields.Datetime(required=True, default=fields.Datetime.now)
+    include_cleaned = fields.Boolean(
+        "Also events without an outbox row", default=True,
+        help="Sent outbox rows are deleted after 7 days: older real events get a new outbox "
+             "row. Demo events never get one (they were generated for Odoo only).")
+
+    def action_requeue(self):
+        self.ensure_one()
+        Outbox = self.env["vela.analytics.outbox"]
+        events = self.env["vela.analytics.event"].search([
+            ("occurred_at", ">=", self.date_from), ("occurred_at", "<=", self.date_to)])
+        rows = events.outbox_ids.filtered(
+            lambda r: r.state == "dead" or (r.state == "sent" and r.channel == "local"))
+        count = rows._requeue() if rows else 0
+        if self.include_cleaned:
+            missing = events.filtered(lambda e: not e.outbox_ids and not e.is_synthetic)
+            if missing:
+                Outbox.browse()._requeue()  # same bridge-mode check before creating rows
+                Outbox.create([{"event_ref_id": e.id} for e in missing])
+                count += len(missing)
+        return Outbox._requeue_notify(count, self.env._("events"))

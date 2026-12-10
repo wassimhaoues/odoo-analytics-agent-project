@@ -1,0 +1,241 @@
+{
+  "uid": "vela-pipeline",
+  "title": "Vela pipeline",
+  "tags": [
+    "vela"
+  ],
+  "timezone": "utc",
+  "schemaVersion": 41,
+  "version": 1,
+  "editable": false,
+  "refresh": "30s",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "dataset",
+        "label": "Dataset",
+        "type": "custom",
+        "query": "real,demo",
+        "current": {
+          "text": "real",
+          "value": "real"
+        },
+        "options": [
+          {
+            "text": "real",
+            "value": "real",
+            "selected": true
+          },
+          {
+            "text": "demo",
+            "value": "demo",
+            "selected": false
+          }
+        ]
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Events per 5-minute window (segment all)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "analytics-db"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 16,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "analytics-db"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "SELECT window_start AS time, replace(metric_key, 'events.', '') AS metric, value\nFROM v_metric WHERE dataset = '$dataset' AND segment = 'all'\n  AND metric_key IN ('events.page_view', 'events.product_view', 'events.add_to_cart',\n                     'events.checkout_started', 'events.order_confirmed')\n  AND $__timeFilter(window_start) ORDER BY 1"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineWidth": 2
+          }
+        },
+        "overrides": []
+      },
+      "transformations": [
+        {
+          "id": "prepareTimeSeries",
+          "options": {
+            "format": "multi"
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Checkout error ratio",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "analytics-db"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 8,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "analytics-db"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "SELECT window_start AS time, value AS \"error ratio\"\nFROM v_metric\nWHERE dataset = '$dataset' AND metric_key = 'checkout_error_ratio' AND segment = 'all'\n  AND $__timeFilter(window_start) ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 3,
+      "type": "table",
+      "title": "Alerts",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "analytics-db"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "analytics-db"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT window_start AS \"window (UTC)\", alert_type AS type, segment, severity,\n       round(measured::numeric, 4) AS measured, round(baseline::numeric, 4) AS baseline,\n       sample_size AS n\nFROM v_alert WHERE dataset = '$dataset' AND $__timeFilter(window_start)\nORDER BY window_start DESC LIMIT 50"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "table",
+      "title": "Daily funnel (distinct sessions, daily job)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "analytics-db"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 9,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "analytics-db"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT to_char(date, 'YYYY-MM-DD') AS date, sessions, page_view, product_view, add_to_cart, checkout_started,\n       order_confirmed, round(conversion::numeric * 100, 2) AS \"conversion %\",\n       round(cart_to_order::numeric * 100, 2) AS \"cart→order %\"\nFROM v_daily_funnel WHERE dataset = '$dataset' ORDER BY date DESC LIMIT 30"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "table",
+      "title": "Streaming queries (heartbeat)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "analytics-db"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 12,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "analytics-db"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT query, kind, batch, input_rows AS rows, round(rows_per_s::numeric, 1) AS \"rows/s\",\n       extract(epoch FROM age)::int AS \"age s\", error FROM v_health ORDER BY query"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "table",
+      "title": "Daily job runs",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "analytics-db"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 18,
+        "w": 12,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "analytics-db"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT to_char(date, 'YYYY-MM-DD') AS date, status, rows, finished_at, dirty, error FROM v_batch_run\nORDER BY date DESC LIMIT 14"
+        }
+      ]
+    }
+  ]
+}

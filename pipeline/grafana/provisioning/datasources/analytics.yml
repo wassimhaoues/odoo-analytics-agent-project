@@ -1,0 +1,18 @@
+# analytics-db as api_reader: SELECT on the v_* views only (plan 0002 P10). Password from the
+# container environment (pipeline/.env), never in git.
+apiVersion: 1
+datasources:
+  - name: analytics-db
+    uid: analytics-db
+    type: grafana-postgresql-datasource
+    url: analytics-db:5432
+    user: api_reader
+    isDefault: true
+    editable: false
+    jsonData:
+      database: analytics
+      sslmode: disable
+      postgresVersion: 1700
+      timescaledb: false
+    secureJsonData:
+      password: ${API_READER_PASSWORD}

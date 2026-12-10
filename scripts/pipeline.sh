@@ -5,11 +5,13 @@
 #   ./scripts/pipeline.sh up core        kafka + gateway (≈ 1.2 GB RAM)
 #   ./scripts/pipeline.sh up stream      + analytics-db, Spark, streaming job; files on a volume (≈ 5 GB)
 #   ./scripts/pipeline.sh up full        stream + HDFS: files on HDFS (≈ 6.5 GB RAM limits)
+#   ./scripts/pipeline.sh up <p> grafana + Grafana on http://127.0.0.1:3000 (admin, password in pipeline/.env)
 #   ./scripts/pipeline.sh down           stop and remove the containers, keep the data
 #   ./scripts/pipeline.sh status         containers, gateway health, topic offsets, HDFS sizes
 #   ./scripts/pipeline.sh gen <args>     synthetic traffic, e.g. gen checkout_error_spike --seed 1
 #   ./scripts/pipeline.sh logs [svc]     follow logs
 #   ./scripts/pipeline.sh sql [args]     psql on analytics-db (read-only role), e.g. sql -c 'table v_alert'
+#   ./scripts/pipeline.sh batch [date…]  daily job now: these UTC dates (YYYY-MM-DD) or the due ones
 #   ./scripts/pipeline.sh reset          delete the pipeline volumes (asks first)
 #
 # `up` also keeps the secrets in sync (plan §10): creates pipeline/.env with random tokens,
@@ -24,8 +26,8 @@ ROOT_ENV=.env
 PIPE_ENV=pipeline/.env
 TOPIC=vela.events.v1
 SHARED_KEYS="VELA_BRIDGE_TOKEN VELA_PIPELINE_TOKEN"
-LOCAL_KEYS="VELA_SNAPSHOT_TOKEN ANALYTICS_DB_PASSWORD SPARK_WRITER_PASSWORD API_READER_PASSWORD"
-PROFILES=(--profile core --profile stream --profile full)
+LOCAL_KEYS="VELA_SNAPSHOT_TOKEN ANALYTICS_DB_PASSWORD SPARK_WRITER_PASSWORD API_READER_PASSWORD PUSHER_DB_PASSWORD GRAFANA_ADMIN_PASSWORD"
+PROFILES=(--profile core --profile stream --profile full --profile grafana)
 
 dc() { docker compose --project-directory pipeline -f pipeline/docker-compose.yml "$@"; }
 say() { printf '\033[1m==> %s\033[0m\n' "$*"; }
@@ -73,6 +75,22 @@ need_network() {
     || die "network vela_net missing: run 'docker compose up -d' in the repo root first"
 }
 
+outbox_counts() {  # read-only: Odoo outbox rows that never reached Kafka (plan §9.1)
+  [[ -n "$(docker compose ps -q db 2>/dev/null)" ]] || return 0
+  local user counts
+  user="$(get_key "$ROOT_ENV" POSTGRES_USER)"
+  counts="$(docker compose exec -T db psql -U "${user:-odoo}" -d CommercePulse -Atc \
+    "SELECT count(*) FILTER (WHERE state = 'failed'), count(*) FILTER (WHERE state = 'dead'),
+            count(*) FILTER (WHERE state = 'sent' AND channel = 'local')
+     FROM vela_analytics_outbox" 2>/dev/null)" || return 0
+  IFS='|' read -r failed dead local_only <<< "$counts"
+  echo "Odoo outbox (CommercePulse): ${failed:-?} failed, ${dead:-?} dead, ${local_only:-?} kept local (last 7 days)"
+  if [[ "${dead:-0}" != 0 || "${local_only:-0}" != 0 ]]; then
+    echo "  to send them: VELA_DELIVERY_MODE=bridge in .env, 'docker compose up -d odoo', then"
+    echo "  CommercePulse > Tracking > Requeue to pipeline (or select rows in Outbox > Requeue)"
+  fi
+}
+
 topic_offsets() {
   dc exec -T kafka /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server localhost:9092 \
     --topic "$TOPIC" 2>/dev/null || echo "(kafka not running)"
@@ -81,16 +99,23 @@ topic_offsets() {
 cmd="${1:-}"; shift || true
 case "$cmd" in
   up)
-    profile="${1:-core}"
+    profile="${1:-core}"; extra=()
     case "$profile" in
-      core|stream) export VELA_STORAGE=file ;;
+      core) export VELA_STORAGE=file VELA_PUSH=0 ;;  # no analytics-db: nothing to push
+      stream) export VELA_STORAGE=file ;;
       full) export VELA_STORAGE=hdfs ;;
       *) die "unknown profile '$profile' (core, stream, full)" ;;
     esac
+    case "${2:-}" in
+      "") ;;
+      grafana) [[ "$profile" != core ]] || die "grafana reads analytics-db: use stream or full"
+               extra=(--profile grafana) ;;
+      *) die "unknown option '$2' (grafana)" ;;
+    esac
     sync_env
     need_network
-    say "Starting profile $profile"
-    dc --profile "$profile" up -d --build --wait
+    say "Starting profile $profile ${2:-}"
+    dc --profile "$profile" "${extra[@]}" up -d --build --wait
     say "Topic $TOPIC (3 partitions, 7 days)"
     dc exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 \
       --create --if-not-exists --topic "$TOPIC" --partitions 3 --replication-factor 1 \
@@ -100,8 +125,12 @@ case "$cmd" in
       echo "Viewer: http://127.0.0.1:$(get_key "$PIPE_ENV" GATEWAY_PORT)/ · Spark master: http://127.0.0.1:8080 · job: http://127.0.0.1:4040"
     fi
     if [[ "$profile" = full ]]; then echo "HDFS: http://127.0.0.1:9870"; fi
-    echo "Odoo sends events here only in bridge mode: VELA_DELIVERY_MODE=bridge in .env,"
-    echo "then 'docker compose up -d odoo'. Default local mode keeps events in Odoo."
+    if [[ ${#extra[@]} -gt 0 ]]; then echo "Grafana: http://127.0.0.1:3000 (user admin, GRAFANA_ADMIN_PASSWORD in $PIPE_ENV)"; fi
+    outbox_counts
+    if [[ "$(get_key "$ROOT_ENV" VELA_DELIVERY_MODE)" != bridge ]]; then
+      echo "Odoo sends events here only in bridge mode: VELA_DELIVERY_MODE=bridge in .env,"
+      echo "then 'docker compose up -d odoo'. Default local mode keeps events in Odoo."
+    fi
     ;;
   down)
     dc "${PROFILES[@]}" --profile tools down
@@ -118,8 +147,10 @@ case "$cmd" in
       echo "streaming queries (analytics-db v_health):"
       dc exec -T -e PGPASSWORD="$(get_key "$PIPE_ENV" API_READER_PASSWORD)" analytics-db \
         psql -h localhost -U api_reader -d analytics -c \
-        "SELECT query, kind, batch, input_rows, date_trunc('second', age) AS age FROM v_health ORDER BY query"
+        "SELECT query, kind, batch, input_rows, date_trunc('second', age) AS age FROM v_health ORDER BY query" \
+        -c "SELECT date, status, rows, finished_at, dirty FROM v_batch_run ORDER BY date DESC LIMIT 7"
     fi
+    outbox_counts
     ;;
   gen)
     [ -f "$PIPE_ENV" ] || die "run '$0 up core' first"
@@ -134,11 +165,20 @@ case "$cmd" in
     dc exec "${tty[@]}" -e PGPASSWORD="$(get_key "$PIPE_ENV" API_READER_PASSWORD)" analytics-db \
       psql -h localhost -U api_reader -d analytics "$@"
     ;;
+  batch)
+    [[ -n "$(dc --profile stream ps -q analytics-db 2>/dev/null)" ]] || die "analytics-db not running: '$0 up stream'"
+    for d in "$@"; do
+      [[ "$d" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] && date -u -d "$d" +%F >/dev/null 2>&1 || die "not a date: '$d' (YYYY-MM-DD)"
+    done
+    if [[ -n "$(dc --profile full ps -q namenode 2>/dev/null)" ]]; then export VELA_STORAGE=hdfs
+    else export VELA_STORAGE=file; fi
+    dc --profile stream run --rm --no-deps scheduler python3 /opt/vela/spark/scheduler.py run "$@"
+    ;;
   reset)
     read -r -p "Delete ALL pipeline data (Kafka topic, HDFS, Parquet volume, analytics-db)? Type 'reset': " ok
     [ "$ok" = "reset" ] || die "cancelled"
     dc "${PROFILES[@]}" --profile tools down --volumes
     ;;
   *)
-    sed -n '3,18p' "$0"; exit 1 ;;
+    sed -n '3,20p' "$0"; exit 1 ;;
 esac
