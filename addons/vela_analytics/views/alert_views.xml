@@ -19,6 +19,7 @@
                 <field name="sample_size" optional="show"/>
                 <field name="product_id" optional="show"/>
                 <field name="dataset" widget="badge" decoration-warning="dataset == 'demo'"/>
+                <field name="source" optional="show"/>
                 <field name="status" widget="badge" decoration-info="status == 'new'"
                        decoration-success="status == 'resolved'"/>
             </list>
@@ -79,6 +80,9 @@
                 <separator/>
                 <filter string="Real" name="real" domain="[('dataset', '=', 'real')]"/>
                 <filter string="Demo" name="demo" domain="[('dataset', '=', 'demo')]"/>
+                <separator/>
+                <filter string="Odoo (local)" name="local" domain="[('source', '=', 'local')]"/>
+                <filter string="Spark pipeline" name="pipeline" domain="[('source', '=', 'pipeline')]"/>
                 <separator/>
                 <filter string="High severity" name="high" domain="[('severity', '=', 'high')]"/>
                 <group>

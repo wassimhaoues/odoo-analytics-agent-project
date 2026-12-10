@@ -11,6 +11,7 @@ the same rows (BD-04).
 """
 import json
 import os
+from datetime import datetime
 
 from common import rules as M
 
@@ -47,6 +48,7 @@ class MemoryStore:
 
     def __init__(self):
         self.metrics, self.alerts, self.dirty, self.health = {}, {}, set(), {}
+        self.runs, self.funnel, self.baseline = {}, {}, {}
 
     def upsert_metrics(self, rows):
         for r in rows:
@@ -71,6 +73,32 @@ class MemoryStore:
 
     def record_health(self, record):
         self.health[record["query"]] = record
+
+    # ---- daily job (spark/daily.py) ----------------------------------------------------
+
+    def dirty_dates(self):
+        return {d: datetime(2000, 1, 1) for d in self.dirty}
+
+    def batch_runs(self):
+        return {d: (r["status"], r["started_at"]) for d, r in self.runs.items()}
+
+    def start_run(self, day, started):
+        self.runs[day] = {"status": "running", "started_at": started, "rows": None}
+
+    def finish_run(self, day, status, rows, error=None):
+        self.runs[day].update(status=status, rows=rows, error=error)
+
+    def replace_daily(self, day, funnel, baseline):
+        self.funnel = {k: v for k, v in self.funnel.items() if k[0] != day}
+        self.baseline = {k: v for k, v in self.baseline.items() if k[0] != day}
+        for r in funnel:
+            self.funnel[(day, r["dataset"])] = r
+        for r in baseline:
+            self.baseline[(day, r["metric_key"], r["segment"], r["dataset"])] = r
+
+    def retention(self, raw_cut, daily_cut):
+        self.metrics = {k: v for k, v in self.metrics.items() if k[1].date() >= raw_cut}
+        self.funnel = {k: v for k, v in self.funnel.items() if k[0] >= daily_cut}
 
 
 class PgStore:
@@ -166,3 +194,57 @@ class PgStore:
                          SET rows = ingest_hourly.rows + EXCLUDED.rows""",
                       [(hour, record["query"], record["written"])])
 
+
+    # ---- daily job (spark/daily.py) ----------------------------------------------------
+
+    def dirty_dates(self):
+        rows = self._run("SELECT date, touched_at FROM dirty_date", (), fetch=True)
+        return {r["date"]: r["touched_at"].replace(tzinfo=None) for r in rows}
+
+    def batch_runs(self):
+        rows = self._run("SELECT date, status, started_at FROM batch_run", (), fetch=True)
+        return {r["date"]: (r["status"], r["started_at"].replace(tzinfo=None)) for r in rows}
+
+    def start_run(self, day, started):
+        self._run("""INSERT INTO batch_run (date, status, started_at) VALUES (%s, 'running', %s)
+                     ON CONFLICT (date) DO UPDATE SET status = 'running', rows = NULL,
+                         started_at = EXCLUDED.started_at, finished_at = NULL, error = NULL""",
+                  [(day, started)])
+
+    def finish_run(self, day, status, rows, error=None):
+        self._run("""UPDATE batch_run SET status = %s, rows = %s, finished_at = now(), error = %s
+                     WHERE date = %s""", [(status, rows, error, day)])
+
+    def replace_daily(self, day, funnel, baseline):
+        """Overwrite one date's daily rows in ONE transaction (P16: idempotent per date)."""
+        import psycopg
+
+        with psycopg.connect(self.url, connect_timeout=10, options="-c TimeZone=UTC") as conn, \
+                conn.cursor() as cur:
+            cur.execute("DELETE FROM daily_funnel WHERE date = %s", (day,))
+            cur.execute("DELETE FROM daily_baseline WHERE date = %s", (day,))
+            cur.executemany(
+                """INSERT INTO daily_funnel (date, dataset, events, sessions, page_view,
+                       product_view, add_to_cart, checkout_started, order_confirmed, conversion,
+                       cart_to_order)
+                   VALUES (%(date)s, %(dataset)s, %(events)s, %(sessions)s, %(page_view)s,
+                       %(product_view)s, %(add_to_cart)s, %(checkout_started)s,
+                       %(order_confirmed)s, %(conversion)s, %(cart_to_order)s)""",
+                [{**r, "date": day} for r in funnel])
+            cur.executemany(
+                """INSERT INTO daily_baseline (date, metric_key, segment, dataset, slots, total,
+                       mean, stddev, max)
+                   VALUES (%(date)s, %(metric_key)s, %(segment)s, %(dataset)s, %(slots)s,
+                       %(total)s, %(mean)s, %(stddev)s, %(max)s)""",
+                [{**r, "date": day} for r in baseline])
+
+    def retention(self, raw_cut, daily_cut):
+        """P15: 5-minute rows and hourly counts 90 days, daily rows 1 year."""
+        for sql, cut in (("DELETE FROM metric WHERE window_start < %s", raw_cut),
+                         ("DELETE FROM alert WHERE window_start < %s", raw_cut),
+                         ("DELETE FROM ingest_hourly WHERE hour < %s", raw_cut),
+                         ("DELETE FROM dirty_date WHERE date < %s", raw_cut),
+                         ("DELETE FROM daily_funnel WHERE date < %s", daily_cut),
+                         ("DELETE FROM daily_baseline WHERE date < %s", daily_cut),
+                         ("DELETE FROM batch_run WHERE date < %s", daily_cut)):
+            self._run(sql, [(cut,)])

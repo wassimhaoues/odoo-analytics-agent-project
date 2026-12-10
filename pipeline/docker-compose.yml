@@ -3,6 +3,7 @@
 #   ./scripts/pipeline.sh up stream    + analytics-db, Spark master/worker, streaming job;
 #                                      Parquet on a local volume (phase C, CI smoke)
 #   ./scripts/pipeline.sh up full      stream + HDFS: Parquet on HDFS (phase B)
+#   ./scripts/pipeline.sh up <profile> grafana   + Grafana on http://127.0.0.1:3000 (phase D)
 # Joins the Odoo network vela_net (declared in the root docker-compose.yml).
 # Never `down -v`: scripts/pipeline.sh reset is the confirmed way to wipe pipeline data.
 name: vela-pipeline
@@ -78,6 +79,11 @@ services:
       KAFKA_BOOTSTRAP: kafka:9092
       # read-only role on the views; unused in profile core (no analytics-db: snapshot → 503)
       ANALYTICS_DB_URL: postgresql://api_reader:${API_READER_PASSWORD:-}@analytics-db/analytics
+      # pusher → Odoo (phase D, app/pusher.py): reads the views, moves only push_cursor
+      ODOO_URL: ${ODOO_URL:-http://odoo:8069}
+      VELA_PIPELINE_TOKEN: ${VELA_PIPELINE_TOKEN:-}
+      PUSHER_DB_URL: postgresql://gateway_pusher:${PUSHER_DB_PASSWORD:-}@analytics-db/analytics
+      VELA_PUSH: ${VELA_PUSH:-1}  # pipeline.sh: 0 for profile core (no analytics-db)
     ports:
       - "127.0.0.1:${GATEWAY_PORT:-8090}:8000"
 
@@ -106,6 +112,7 @@ services:
       <<: *analytics-db-env
       WRITER_PASSWORD: ${SPARK_WRITER_PASSWORD:?run scripts/pipeline.sh up}
       READER_PASSWORD: ${API_READER_PASSWORD:?run scripts/pipeline.sh up}
+      PUSHER_PASSWORD: ${PUSHER_DB_PASSWORD:?run scripts/pipeline.sh up}
     volumes:
       - ./sql:/sql:ro
     command:
@@ -114,7 +121,8 @@ services:
       - >-
         for f in /sql/*.sql; do
         psql -q -v ON_ERROR_STOP=1 -v writer_password="$$WRITER_PASSWORD"
-        -v reader_password="$$READER_PASSWORD" -f "$$f" || exit 1; done
+        -v reader_password="$$READER_PASSWORD" -v pusher_password="$$PUSHER_PASSWORD"
+        -f "$$f" || exit 1; done
     depends_on:
       analytics-db:
         condition: service_healthy
@@ -229,6 +237,45 @@ services:
         condition: service_completed_successfully
         required: false
 
+  scheduler:  # daily job (spark/daily.py) for dirty dates + retention, hourly (plan §8, P16)
+    <<: *spark
+    restart: unless-stopped
+    mem_limit: 1g  # Spark local mode, only while a date runs; idle: a small python loop
+    command: ["python3", "/opt/vela/spark/scheduler.py", "loop"]
+    environment:
+      VELA_STORAGE: ${VELA_STORAGE:-file}
+      ANALYTICS_DB_URL: postgresql://spark_writer:${SPARK_WRITER_PASSWORD:?run scripts/pipeline.sh up}@analytics-db/analytics
+    volumes:
+      - vela-files:/data  # VELA_STORAGE=file: reads clean/ Parquet, deletes old partitions
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+      hdfs-init:  # profile full only
+        condition: service_completed_successfully
+        required: false
+
+  grafana:  # optional (P10): pipeline.sh up <profile> grafana. Reads the v_* views as api_reader
+    image: grafana/grafana:13.0.14@sha256:5b9445edbd1a35e7a09a4c5688e03f2138d3f8a1b1b70619707d35dc4388a1bb
+    profiles: [grafana]
+    restart: unless-stopped
+    mem_limit: 384m  # ≈ 200 MiB idle
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?run scripts/pipeline.sh up}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      API_READER_PASSWORD: ${API_READER_PASSWORD:?run scripts/pipeline.sh up}  # datasource
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+
   generator:  # one-off: scripts/pipeline.sh gen <scenario> [options]
     build:
       context: .
@@ -247,6 +294,7 @@ volumes:
   vela-files:
   hdfs-name:
   hdfs-data:
+  grafana-data:
 
 networks:
   default:

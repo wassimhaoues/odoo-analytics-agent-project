@@ -25,6 +25,7 @@ services:
       VELA_DELIVERY_MODE: ${VELA_DELIVERY_MODE:-local}
       VELA_BRIDGE_URL: ${VELA_BRIDGE_URL:-}
       VELA_BRIDGE_TOKEN: ${VELA_BRIDGE_TOKEN:-}
+      VELA_PIPELINE_TOKEN: ${VELA_PIPELINE_TOKEN:-}  # gateway pusher → /vela/analytics/pipeline
     volumes:
       - odoo-web-data:/var/lib/odoo
       - ./config:/etc/odoo

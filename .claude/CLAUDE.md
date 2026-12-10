@@ -11,7 +11,7 @@ data platform. **Two developers** each run an identical store built from git
 |---|---|---|---|
 | 1 | Store: catalog + custom theme | `addons/vela_tech_catalog`, `addons/vela_theme` | catalog ✅ · theme: phase A ✅ (tokens, fonts, header, footer, logo) · B ✅ (homepage + motion) · C ✅ (shop, cards, filters, product page) · D ✅ (cart, checkout, empty states, cookie bar, dark mode) |
 | 2 | Analytics addon: who clicked/viewed what | `addons/vela_analytics` | plan `docs/plans/0001` · A ✅ (capture, consent, server events, outbox rows) · B ✅ (outbox cron → HTTP bridge, backoff, fake bridge) · C ✅ (5-min metrics, alerts, demo generator, settings) |
-| 3 | Big-data pipeline: Kafka → Spark → HDFS | `pipeline/` | plan `docs/plans/0002` · A ✅ (vela_net, Kafka + gateway, generator, shared envelope validator, ADR 0011) · B ✅ (HDFS, Spark master/worker, ingest job: clean + quarantine Parquet, checkpoints, progress log) · C ✅ (analytics-db, windows query + dedup, alert rules shared with Odoo + rule parity, `source:` segment, snapshot API, health + lag, viewer, profile `stream`, CI smoke; Grafana moved to D) · D daily job, push to Odoo |
+| 3 | Big-data pipeline: Kafka → Spark → HDFS | `pipeline/` | plan `docs/plans/0002` · A ✅ (vela_net, Kafka + gateway, generator, shared envelope validator, ADR 0011) · B ✅ (HDFS, Spark master/worker, ingest job: clean + quarantine Parquet, checkpoints, progress log) · C ✅ (analytics-db, windows query + dedup, alert rules shared with Odoo + rule parity, `source:` segment, snapshot API, health + lag, viewer, profile `stream`, CI smoke; Grafana moved to D) · D ✅ (daily job + scheduler + retention, pusher → Odoo controller, heartbeat + `_snapshot`, outbox requeue, Grafana, benchmark + failure tests: `docs/reports/pipeline-benchmark.md`) |
 | 4 | AI agent addon (voice + text) that reads analytics and acts | `addons/vela_ai_agent` | planned |
 
 Specs from the owner are in `docs/specs/` (academic specs, text + PDF; names per ADR 0008:
@@ -27,15 +27,17 @@ addons/              our Odoo addons, mounted at /mnt/extra-addons
   vela_theme/          look & feel: palette, self-hosted fonts, tokens, header/footer, logo, motion
   vela_tech_catalog/   demo catalog loader: JSON in data/catalog → products, variants, stock…
   vela_analytics/      event tracking (endpoint, tracker.js, server hooks), outbox → Kafka bridge,
-                       5-min metrics + alerts, demo generator (ADR 0010, plan docs/plans/0001)
+                       5-min metrics + alerts, demo generator (ADR 0010, plan docs/plans/0001);
+                       pipeline results intake /vela/analytics/pipeline, heartbeat, _snapshot, requeue
 pipeline/            step 3 (own compose project, network vela_net): gateway/ (bridge, snapshot API,
-                     health, viewer), common/schema.py (= vela_analytics/services/envelope.py),
+                     health, viewer, pusher → Odoo), common/schema.py (= vela_analytics/services/envelope.py),
                      common/rules.py (= vela_analytics/services/metrics.py), generator/,
-                     spark/ (image, stream.py: ingest + windows + dates), sql/ (analytics-db), hdfs/, tests/
+                     spark/ (image, stream.py: ingest + windows + dates; daily.py + scheduler.py),
+                     sql/ (analytics-db), grafana/, hdfs/, tests/
 .github/workflows/   ci.yml: lint · secret scan · pipeline pytest · Spark tests (in the image) · pipeline smoke · store from scratch + browser checks · report.yml
 scripts/             setup.sh (bootstrap) · update.sh (after pull) · drift.sh (DB vs git) · ci/
-                     backup.sh · restore.sh · screenshot.sh · analytics_demo.sh · pipeline.sh · report.sh · report/ · catalog/
-docs/                adr/, specs/, plans/
+                     backup.sh · restore.sh · screenshot.sh · analytics_demo.sh · pipeline.sh · pipeline_bench.sh · report.sh · report/ · catalog/
+docs/                adr/, specs/, plans/, reports/ (pipeline benchmark)
 report/              academic report (LaTeX, ITBS template): rapport.tex, chapters/, references.bib,
                      evidence.md. Build: scripts/report.sh. Skill: academic-report
 .claude/             this config

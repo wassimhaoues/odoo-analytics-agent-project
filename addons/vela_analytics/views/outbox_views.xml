@@ -8,6 +8,8 @@
                 <header>
                     <button name="action_retry" type="object" string="Retry"
                             groups="vela_analytics.group_analytics_manager"/>
+                    <button name="action_requeue" type="object" string="Requeue to pipeline"
+                            groups="vela_analytics.group_analytics_manager"/>
                 </header>
                 <field name="event_ref_id"/>
                 <field name="event"/>
@@ -39,6 +41,37 @@
                 </group>
             </search>
         </field>
+    </record>
+
+    <record id="view_requeue_wizard_form" model="ir.ui.view">
+        <field name="name">vela.analytics.requeue.wizard.form</field>
+        <field name="model">vela.analytics.requeue.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Requeue events to the pipeline">
+                <p class="text-muted">
+                    Events kept in Odoo while Kafka delivery was off, or given up on (dead),
+                    are sent to the pipeline again. Spark drops events it already has, and the
+                    daily job recomputes the days they belong to. Needs VELA_DELIVERY_MODE=bridge.
+                </p>
+                <group>
+                    <field name="date_from"/>
+                    <field name="date_to"/>
+                    <field name="include_cleaned"/>
+                </group>
+                <footer>
+                    <button name="action_requeue" type="object" string="Requeue"
+                            class="btn-primary"/>
+                    <button string="Cancel" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_requeue_wizard" model="ir.actions.act_window">
+        <field name="name">Requeue to pipeline</field>
+        <field name="res_model">vela.analytics.requeue.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
     </record>
 
     <record id="action_outbox" model="ir.actions.act_window">

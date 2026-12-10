@@ -10,8 +10,10 @@ docs/plans/0001-vela-analytics.md: A capture, B delivery, C local metrics and al
 - Trusted server events: search, add_to_cart, checkout errors, order_confirmed.
 - One outbox row per event, delivered to the Kafka HTTP bridge (or kept local).
 - 5-minute metrics, anomaly alerts with evidence, demo traffic generator.
+- Pipeline results (docs/plans/0002 phase D): POST /vela/analytics/pipeline, heartbeat,
+  one source for metrics and alerts (_snapshot), requeue of history to the pipeline.
 """,
-    "version": "20.0.1.1.0",
+    "version": "20.0.1.2.0",
     "category": "Website/Website",
     "author": "Vela Tech study project",
     "license": "LGPL-3",

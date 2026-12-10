@@ -6,13 +6,18 @@
   GET  /v1/health            Kafka, streaming heartbeat, last windows, lag, quarantine; no data
   GET  /                     viewer page (P10); GET /viewer/data its aggregates, no token:
                              the port is bound to 127.0.0.1 and the rows hold no personal data
+  background task            pusher → Odoo POST /vela/analytics/pipeline (app/pusher.py, phase D)
 
 Config (environment, from pipeline/.env):
   VELA_BRIDGE_TOKEN    bearer token Odoo sends (required: the gateway refuses to start without)
   VELA_SNAPSHOT_TOKEN  bearer token of snapshot readers (unset: snapshot answers 503)
   ANALYTICS_DB_URL     read-only role api_reader (unset or db down: snapshot 503, health partial)
   KAFKA_BOOTSTRAP      default kafka:9092
+  ODOO_URL, VELA_PIPELINE_TOKEN, PUSHER_DB_URL   all three set: the pusher runs (else off);
+  VELA_PUSH=0          pusher off (pipeline.sh sets it for profile core: no analytics-db)
 """
+import asyncio
+import contextlib
 import hmac
 import json
 import logging
@@ -100,12 +105,12 @@ async def _ingest(request, sink):
     return {"results": results}
 
 
-async def _health_body(sink, reader):
+async def _health_body(sink, reader, pusher=None):
     """(body of /v1/health, kafka up?): Kafka, analytics-db, heartbeat, staleness and lag."""
     kafka = await run_in_threadpool(sink.ready)
     body = {"kafka": "up" if kafka else "down", "analytics_db": "absent", "stale": None,
             "heartbeat_age_s": None, "lag": None, "queries": {}, "last_window": {},
-            "quarantine": None, "odoo_push": None}  # odoo_push: phase D pusher
+            "quarantine": None, "odoo_push": dict(pusher.status) if pusher else None}
     if reader is not None:
         try:
             body.update(await run_in_threadpool(reader.health), analytics_db="up")
@@ -122,13 +127,22 @@ async def _health_body(sink, reader):
     return body, kafka
 
 
-def create_app(sink, token, reader=None, snapshot_token=None):
+def create_app(sink, token, reader=None, snapshot_token=None, pusher=None):
     if not token or token == PLACEHOLDER:
         raise RuntimeError("VELA_BRIDGE_TOKEN is not set: run scripts/pipeline.sh up")
     expected = f"Bearer {token}".encode()
     snapshot_ok = bool(snapshot_token) and snapshot_token != PLACEHOLDER
     snapshot_expected = f"Bearer {snapshot_token}".encode() if snapshot_ok else b""
-    app = FastAPI(title="vela gateway", docs_url=None, redoc_url=None, openapi_url=None)
+
+    @contextlib.asynccontextmanager
+    async def lifespan(_app):
+        task = asyncio.create_task(pusher.run()) if pusher else None
+        yield
+        if task:
+            task.cancel()
+
+    app = FastAPI(title="vela gateway", docs_url=None, redoc_url=None, openapi_url=None,
+                  lifespan=lifespan)
 
     @app.post("/v1/events")
     async def events(request: Request):
@@ -167,7 +181,7 @@ def create_app(sink, token, reader=None, snapshot_token=None):
 
     @app.get("/v1/health")
     async def health():
-        body, kafka = await _health_body(sink, reader)
+        body, kafka = await _health_body(sink, reader, pusher)
         return JSONResponse(body, status_code=200 if kafka else 503)
 
     @app.get("/")
@@ -176,7 +190,7 @@ def create_app(sink, token, reader=None, snapshot_token=None):
 
     @app.get("/viewer/data")
     async def viewer_data(dataset: str = Query("real", pattern="^(real|demo)$")):
-        body, _kafka = await _health_body(sink, reader)
+        body, _kafka = await _health_body(sink, reader, pusher)
         data = {"dataset": dataset, "health": body, "metrics": [], "products": [], "alerts": []}
         if body["analytics_db"] == "up":
             try:
@@ -195,8 +209,24 @@ def build():
     from .serving import PgReader
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
-    url = os.environ.get("ANALYTICS_DB_URL", "").strip()
-    return create_app(KafkaSink(), os.environ.get("VELA_BRIDGE_TOKEN", "").strip(),
-                      reader=PgReader(url) if url and not url.startswith("postgresql://api_reader:@")
-                      else None,
-                      snapshot_token=os.environ.get("VELA_SNAPSHOT_TOKEN", "").strip())
+    env = {k: os.environ.get(k, "").strip() for k in (
+        "ANALYTICS_DB_URL", "VELA_BRIDGE_TOKEN", "VELA_SNAPSHOT_TOKEN", "ODOO_URL",
+        "VELA_PIPELINE_TOKEN", "PUSHER_DB_URL", "VELA_PUSH")}
+    url = env["ANALYTICS_DB_URL"]
+    return create_app(KafkaSink(), env["VELA_BRIDGE_TOKEN"],
+                      reader=PgReader(url) if url and ":@" not in url else None,
+                      snapshot_token=env["VELA_SNAPSHOT_TOKEN"], pusher=build_pusher(env))
+
+
+def build_pusher(env):
+    """The Odoo pusher when ODOO_URL, VELA_PIPELINE_TOKEN and PUSHER_DB_URL are all set."""
+    from .pusher import PgPushDb, Pusher, http_post
+
+    odoo, token, db_url = env["ODOO_URL"], env["VELA_PIPELINE_TOKEN"], env["PUSHER_DB_URL"]
+    if env["VELA_PUSH"] == "0":  # profile core: no analytics-db to read
+        return None
+    if not odoo or token in ("", PLACEHOLDER) or not db_url or ":@" in db_url:
+        log.info("pusher off: ODOO_URL, VELA_PIPELINE_TOKEN or PUSHER_DB_URL not set")
+        return None
+    url = f"{odoo.rstrip('/')}/vela/analytics/pipeline"
+    return Pusher(PgPushDb(db_url), lambda body: http_post(url, token, body))

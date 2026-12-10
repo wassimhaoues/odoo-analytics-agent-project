@@ -62,7 +62,7 @@ jobs:
           cp .env.example .env
           docker compose config --quiet
           cp pipeline/.env.example pipeline/.env
-          docker compose -f pipeline/docker-compose.yml --profile core --profile stream --profile full --profile tools config --quiet
+          docker compose -f pipeline/docker-compose.yml --profile core --profile stream --profile full --profile grafana --profile tools config --quiet
 
   # ---------------------------------------------------------------------------
   pipeline:
@@ -99,7 +99,7 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/repo:ro" -w /repo/pipeline vela-pipeline/spark:test \
             python3 -m pytest -q -p no:cacheprovider tests/test_stream.py tests/test_windows.py \
-            tests/test_schema.py tests/test_rules.py
+            tests/test_schema.py tests/test_rules.py tests/test_daily.py
 
   # ---------------------------------------------------------------------------
   pipeline-smoke:

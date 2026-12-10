@@ -24,16 +24,12 @@ ts=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
 body=$(printf '{"events":[{"v":1,"event_id":"%s","event":"page_view","ts":"%s","session":"%s","website_id":1,"page":"/smoke","device":"desktop","source":"ci_smoke","is_synthetic":true,"origin":"demo"}]}' \
   "$event_id" "$ts" "$(python3 -c 'import uuid; print(uuid.uuid4())')")
 
-echo "==> POST /v1/events ($event_id, $ts)"
-curl -fsS -H "Authorization: Bearer $(key VELA_BRIDGE_TOKEN)" -H 'Content-Type: application/json' \
-  --data "$body" "$base/v1/events" | grep -q '"accepted"' || { echo "event not accepted"; exit 1; }
-
-echo "==> waiting for events.page_view / source:ci_smoke in /v1/snapshot/metrics (≤ ${timeout_s}s)"
-deadline=$((SECONDS + timeout_s))
-while [[ $SECONDS -lt $deadline ]]; do
-  if SNAP="$(key VELA_SNAPSHOT_TOKEN)" BASE="$base" python3 - <<'PY'
+# snapshot cursor: print the change_seq cursor after every metric row now (before our event).
+# snapshot find: exit 0 once a source:ci_smoke page_view row changed after that cursor.
+snapshot() {
+  SNAP="$(key VELA_SNAPSHOT_TOKEN)" BASE="$base" START="${start:-0}" MODE=$1 python3 - <<'PY'
 import json, os, sys, urllib.request
-after, found = 0, False
+after, found = int(os.environ["START"]), False
 while True:  # follow the change_seq cursor: older local data may fill several pages
     req = urllib.request.Request(
         f"{os.environ['BASE']}/v1/snapshot/metrics?dataset=demo&key=events.page_view"
@@ -43,11 +39,26 @@ while True:  # follow the change_seq cursor: older local data may fill several p
     except OSError:
         sys.exit(1)
     found |= any(r["segment"] == "source:ci_smoke" for r in page["rows"])
-    if found or not page["more"]:
-        sys.exit(0 if found else 1)
+    if os.environ["MODE"] == "find" and found:
+        sys.exit(0)
+    if not page["more"]:
+        break
     after = page["next_after"]
+if os.environ["MODE"] == "cursor":
+    print(page.get("next_after") or after)
+sys.exit(0 if os.environ["MODE"] == "cursor" else 1)
 PY
-  then
+}
+start=$(snapshot cursor) || { echo "snapshot API not answering"; exit 1; }
+
+echo "==> POST /v1/events ($event_id, $ts)"
+curl -fsS -H "Authorization: Bearer $(key VELA_BRIDGE_TOKEN)" -H 'Content-Type: application/json' \
+  --data "$body" "$base/v1/events" | grep -q '"accepted"' || { echo "event not accepted"; exit 1; }
+
+echo "==> waiting for events.page_view / source:ci_smoke in /v1/snapshot/metrics (≤ ${timeout_s}s)"
+deadline=$((SECONDS + timeout_s))
+while [[ $SECONDS -lt $deadline ]]; do
+  if snapshot find; then
     echo "==> OK after $((timeout_s - deadline + SECONDS))s"
     curl -fsS "$base/v1/health"; echo
     exit 0

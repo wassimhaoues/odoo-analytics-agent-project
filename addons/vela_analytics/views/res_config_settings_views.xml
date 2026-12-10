@@ -16,6 +16,15 @@
                             <field name="vela_retention_days"/>
                         </setting>
                     </block>
+                    <block title="Pipeline (Kafka → Spark → Odoo)">
+                        <setting string="Status" help="VELA_DELIVERY_MODE in .env switches both directions: events out, Spark results in. Odoo uses the pipeline's numbers while its heartbeat is at most 15 minutes old, else its own.">
+                            <div class="content-group">
+                                <div class="row"><label for="vela_delivery_mode" class="col-lg-5"/><field name="vela_delivery_mode"/></div>
+                                <div class="row"><label for="vela_pipeline_heartbeat" class="col-lg-5"/><field name="vela_pipeline_heartbeat"/></div>
+                                <div class="row"><label for="vela_pipeline_status" class="col-lg-5"/><field name="vela_pipeline_status"/></div>
+                            </div>
+                        </setting>
+                    </block>
                     <block title="Alert rules (per 5-minute window, baseline = previous hour)">
                         <setting string="Checkout error spike"
                                  help="Error ratio at least this many times its baseline, with enough volume.">

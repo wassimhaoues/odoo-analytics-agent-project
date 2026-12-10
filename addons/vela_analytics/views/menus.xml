@@ -10,6 +10,8 @@
         <menuitem id="menu_tracking" name="Tracking" sequence="10">
             <menuitem id="menu_events" name="Event Monitor" action="action_events" sequence="10"/>
             <menuitem id="menu_outbox" name="Outbox" action="action_outbox" sequence="20"/>
+            <menuitem id="menu_requeue" name="Requeue to pipeline" action="action_requeue_wizard"
+                      sequence="30" groups="group_analytics_manager"/>
         </menuitem>
         <menuitem id="menu_config" name="Configuration" sequence="90"
                   groups="group_analytics_manager">

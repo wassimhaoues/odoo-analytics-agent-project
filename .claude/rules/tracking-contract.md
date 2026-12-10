@@ -127,3 +127,24 @@ Content-Type: application/json
 `pipeline/common/rules.py`; `tests/parity/events.jsonl` → `expected.json` must hold on both
 sides. Event ratios are not session conversion rates (spec 02 §5).
 
+## Pipeline → Odoo results (plan 0002 §9.2, phase D)
+
+The gateway's pusher sends the pipeline's rows (source `pipeline`) back. Only in bridge mode.
+
+```
+POST {ODOO_URL}/vela/analytics/pipeline
+Authorization: Bearer {VELA_PIPELINE_TOKEN}
+{"heartbeat": {"at": "<last Spark progress, YYYY-MM-DDTHH:MM:SSZ>", "last_window": {"real": "…", "demo": "…"}},
+ "metrics": [<metric row>, …], "alerts": [<alert row>, …]}        each list ≤ 500, body ≤ 2 MB
+
+200 {"metrics": {"created", "updated", "unchanged", "rejected", "errors"}, "alerts": {…}}
+404 not bridge mode · 401 bad token · 413 body > 2 MB · 400 bad body
+```
+
+- Rows use the metric/alert shape above (`window_start`/`window_end` as `…Z` text on a
+  5-minute boundary); a row whose key, segment, numbers or window could not come from valid
+  events is rejected alone, with a reason code. Odoo keeps an alert's status on update.
+- The pusher's cursor (`change_seq`) moves only after a 200: a resend is a keyed re-upsert.
+- Odoo reads one source for metrics **and** alerts (`vela.analytics.metric._snapshot`): the
+  pipeline while its heartbeat is ≤ 15 minutes old, else its own local rows.
+

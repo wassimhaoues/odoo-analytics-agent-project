@@ -1,1 +1,1 @@
-from . import events, shop
+from . import events, pipeline, shop

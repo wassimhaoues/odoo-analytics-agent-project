@@ -26,7 +26,7 @@ All commands run from the repo root.
   them: `docker compose up -d odoo` (recreates the container; restart alone keeps old env).
 - Step 3 services (Kafka, Spark, HDFS) go in `pipeline/docker-compose.yml` (project
   `vela-pipeline`) with their own `pipeline/.env`, joined to the Odoo network **`vela_net`**
-  (fixed name in the root compose file). Run them with `./scripts/pipeline.sh up core|stream|full`, `down|status|gen|logs|sql`;
+  (fixed name in the root compose file). Run them with `./scripts/pipeline.sh up core|stream|full [grafana]`, `down|status|gen|logs|sql|batch`;
   `up` syncs `VELA_BRIDGE_TOKEN` / `VELA_PIPELINE_TOKEN` between both `.env` files and fills the
   pipeline-only secrets (`VELA_SNAPSHOT_TOKEN`, analytics-db passwords). Mind RAM:
   start only the profile a task needs. Never `down -v` there either: `pipeline.sh reset` asks first.
@@ -44,5 +44,13 @@ All commands run from the repo root.
   SQL: `./scripts/pipeline.sh sql` (read-only `api_reader`, views `v_*` only). Viewer:
   http://127.0.0.1:8090/. Switching between `stream` and `full` changes the storage: each has
   its own checkpoints, so the new one replays Kafka from the start (upserts: same rows).
+- Phase D: a `scheduler` service (Spark image, profiles `stream` and `full`) runs the daily job
+  hourly for dirty dates in **Spark local mode** (not the cluster: the worker's memory belongs
+  to the stream); `./scripts/pipeline.sh batch [YYYY-MM-DD…]` runs it now. The gateway's pusher
+  sends results to Odoo (`ODOO_URL`, `VELA_PIPELINE_TOKEN`, role `gateway_pusher` with
+  `PUSHER_DB_PASSWORD`); `up core` turns it off (`VELA_PUSH=0`). Odoo's side answers only in
+  bridge mode. Grafana: `./scripts/pipeline.sh up stream|full grafana` → 127.0.0.1:3000, user
+  `admin`, `GRAFANA_ADMIN_PASSWORD` in `pipeline/.env` (volume `grafana-data`). Benchmark and
+  failure tests: `scripts/pipeline_bench.sh [--kill-stream 8]` (synthetic data, one window).
 - Network change: `docker compose up -d` alone does not move running containers to a new
   network; use `docker compose up -d --force-recreate` (volumes are kept).
