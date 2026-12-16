@@ -7,7 +7,7 @@
   [plan 0002](0002-pipeline.md) §9.2 (results pushed to Odoo, heartbeat, `_snapshot`)
 - Rules: [.claude/rules/security.md](../../.claude/rules/security.md) (AI agent section),
   [architecture.md](../../.claude/rules/architecture.md) (boundaries)
-- Decisions to record: ADR 0012 (agent architecture), written from §2
+- Decisions recorded in: [ADR 0012](../adr/0012-ai-agent-architecture.md) (agent architecture)
 
 ## 1. Goal and place in the project
 
