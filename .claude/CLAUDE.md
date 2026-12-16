@@ -29,6 +29,8 @@ addons/              our Odoo addons, mounted at /mnt/extra-addons
   vela_analytics/      event tracking (endpoint, tracker.js, server hooks), outbox → Kafka bridge,
                        5-min metrics + alerts, demo generator (ADR 0010, plan docs/plans/0001);
                        pipeline results intake /vela/analytics/pipeline, heartbeat, _snapshot, requeue
+  vela_ai_agent/       AI analyst (ADR 0012, plan docs/plans/0003): vela.ai.analysis (question, trace,
+                       evidence), vela.ai.proposal (reviewed once by a manager), groups, views
 pipeline/            step 3 (own compose project, network vela_net): gateway/ (bridge, snapshot API,
                      health, viewer, pusher → Odoo), common/schema.py (= vela_analytics/services/envelope.py),
                      common/rules.py (= vela_analytics/services/metrics.py), generator/,

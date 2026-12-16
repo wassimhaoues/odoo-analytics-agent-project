@@ -1,0 +1,25 @@
+{
+    "name": "Vela AI Agent",
+    "summary": "AI analyst for the Vela Tech store: explains alerts with measured evidence "
+               "and proposes actions that a manager approves.",
+    "description": """
+docs/plans/0003-vela-ai-agent.md, ADR 0012.
+
+- The code calculates, the LLM explains: every number comes from a tool.
+- The agent proposes, a person decides: it never confirms a purchase.
+""",
+    "version": "20.0.1.0.0",
+    "category": "Website/Website",
+    "author": "Vela Tech study project",
+    "license": "LGPL-3",
+    "depends": ["vela_analytics", "purchase", "mail"],
+    "data": [
+        "security/ai_security.xml",
+        "security/ir.access.csv",
+        "views/ai_analysis_views.xml",
+        "views/ai_proposal_views.xml",
+        "views/menus.xml",
+    ],
+    "installable": True,
+    "application": True,
+}
