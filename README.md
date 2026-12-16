@@ -12,7 +12,7 @@ owner and performs actions.
 1. **Store**: catalog (`vela_tech_catalog`) ✅ · custom theme (`vela_theme`): ✅ all phases (header, footer, homepage + motion, shop, product page, cart, checkout, empty states, dark mode)
 2. **Analytics addon** (`vela_analytics`, plan `docs/plans/0001`): phase A capture ✅ (consented page/product views, clicks, search, cart, checkout errors, trusted orders, outbox; menu *CommercePulse ▸ Tracking*) · B delivery ✅ (outbox → HTTP bridge, retries; `VELA_DELIVERY_MODE` in `.env`) · C insights ✅ (5-minute metrics, alerts with evidence, demo traffic: *Configuration ▸ Generate demo traffic* or `scripts/analytics_demo.sh`)
 3. **Big data pipeline** (`pipeline/`): Kafka → Spark → HDFS
-4. **AI agent addon** (`vela_ai_agent`): voice/text agent with analytics tools and actions
+4. **AI agent addon** (`vela_ai_agent`, plan `docs/plans/0003`): phase A skeleton ✅ (analyses, proposals, roles, menu *CommercePulse ▸ AI Analyst*) · next: B tools, C agent, D approval and dashboard
 
 ## Get the identical store (new machine / new teammate)
 
@@ -87,6 +87,7 @@ addons/
   vela_theme/          look & feel (Sidi Bou Said palette, Archivo, glass header, motion)
   vela_tech_catalog/   demo catalog (JSON + loader + real CC-licensed images)
   vela_analytics/      consent-aware event tracking (vela.events.v1), outbox, metrics, alerts
+  vela_ai_agent/       AI analyst: analyses with evidence, proposals a manager approves
 pipeline/            Kafka, gateway (+ pusher to Odoo), Spark (stream + daily job), HDFS, analytics-db, Grafana (step 3, phases A–D): ./scripts/pipeline.sh up core|stream|full [grafana] · see pipeline/README.md
 scripts/             setup · update · drift · backup · restore · screenshot · analytics_demo · pipeline.sh · pipeline_bench.sh · report.sh · report/ · catalog/
 docs/                adr/ (decisions), specs/ (requirements), plans/ (implementation plans), reports/ (measurements)

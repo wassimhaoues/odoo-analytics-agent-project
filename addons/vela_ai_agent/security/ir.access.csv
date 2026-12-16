@@ -1,0 +1,5 @@
+id,name,model_id,group_id/id,operation,domain
+access_analysis_user,vela.ai.analysis own,vela.ai.analysis,group_ai_user,r,"[('user_id', '=', user.id)]"
+access_analysis_manager,vela.ai.analysis all,vela.ai.analysis,group_ai_manager,r,
+access_proposal_user,vela.ai.proposal own,vela.ai.proposal,group_ai_user,r,"[('user_id', '=', user.id)]"
+access_proposal_manager,vela.ai.proposal all,vela.ai.proposal,group_ai_manager,ru,

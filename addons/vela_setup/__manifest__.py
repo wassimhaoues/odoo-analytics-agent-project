@@ -40,6 +40,7 @@ UI, add it here too, or your teammate won't have it.
         "vela_theme",
         "vela_tech_catalog",
         "vela_analytics",
+        "vela_ai_agent",
     ],
     "data": [
         "data/blog_posts.xml",
