@@ -40,18 +40,31 @@ if (!CHROME) {
     process.exit(2);
 }
 const chrome = spawn(CHROME, ["--headless=new", "--disable-gpu", "--hide-scrollbars",
-    `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore" });
+    `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, "about:blank"],
+    { stdio: ["ignore", "ignore", "pipe"] });
+let chromeLog = "";   // last lines of Chrome's stderr, shown only if it does not start
+chrome.stderr.on("data", (d) => { chromeLog = (chromeLog + d).slice(-2000); });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-let tabs;
-for (let i = 0; i < 60; i++) {
+// Chrome can be slow to start on a cold CI runner: wait up to 60 s, stop early if it exits.
+const START_TIMEOUT = 60000;
+let tab;
+const started = Date.now();
+while (!tab && chrome.exitCode === null && chrome.signalCode === null && Date.now() - started < START_TIMEOUT) {
     try {
-        tabs = await (await fetch(`http://127.0.0.1:${PORT}/json`)).json();
-        if (tabs.find((t) => t.type === "page")) break;
+        const res = await fetch(`http://127.0.0.1:${PORT}/json`, { signal: AbortSignal.timeout(5000) });
+        tab = (await res.json()).find((t) => t.type === "page");
     } catch { /* chrome still starting */ }
-    await sleep(250);
+    if (!tab) await sleep(250);
 }
-const ws = new WebSocket(tabs.find((t) => t.type === "page").webSocketDebuggerUrl);
+if (!tab) {
+    const seconds = Math.round((Date.now() - started) / 1000);
+    const how = chrome.exitCode === null && chrome.signalCode === null ? "did not answer" : `exited (${chrome.exitCode ?? chrome.signalCode})`;
+    console.error(`page_check: Chrome ${how} after ${seconds} s, no page was checked.\n${chromeLog}`);
+    chrome.kill("SIGKILL");
+    process.exit(2);
+}
+const ws = new WebSocket(tab.webSocketDebuggerUrl);
 await new Promise((r) => (ws.onopen = r));
 let seq = 0;
 const pending = {};
