@@ -41,7 +41,7 @@ Visitor ──► Odoo website (vela_theme, website_sale)
 | Addon | Models | Spec requirements |
 |---|---|---|
 | `vela_analytics` | `vela.analytics.event`, `.outbox`, `.metric`, `.alert` | FR-01…03, FR-07, T1–T3, T6 |
-| `vela_ai_agent` | `vela.ai.analysis`, `vela.ai.proposal` (+ `vela.ai.action.log`) | FR-04…07, T4–T5 |
+| `vela_ai_agent` | `vela.ai.analysis`, `vela.ai.proposal` | FR-04…07, T4–T5 |
 
 The spec's MVP excludes live speech: text chat first, voice only after the MVP.
 

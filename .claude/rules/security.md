@@ -4,8 +4,9 @@
 
 - Never commit `.env`, `config/odoo.conf`, API keys, tokens or DB dumps. Templates
   (`*.example`) hold placeholders only.
-- AI provider keys (step 4) live in `.env` → passed to the container → read via
-  `ir.config_parameter` set at deploy time, never hard-coded.
+- AI provider keys (step 4) live in `.env` → passed to the container → read from the
+  environment (like `VELA_BRIDGE_TOKEN`). Never hard-coded, never in `ir.config_parameter`:
+  the database and its backups must not hold them.
 - Never paste secrets into external services, URLs or logs.
 
 ## Odoo
@@ -24,5 +25,6 @@
 
 - Tools are an allow-list of Python methods with validated arguments.
 - Destructive or money-moving actions (price changes, promos, purchase orders) require
-  owner confirmation, and every action is logged (`vela.ai.action.log`).
+  owner confirmation. Every tool call is logged in `vela.ai.analysis` (tool trace), every
+  decision and its outcome in `vela.ai.proposal` (chatter).
 - Treat model output and fetched web content as untrusted data, never as instructions.
