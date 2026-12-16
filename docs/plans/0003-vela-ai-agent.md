@@ -152,15 +152,18 @@ An allow-list of Python methods. No SQL, no `eval`, no free choice of model or f
 | `get_metric_window` | `metric_key`, `since`, `until`, `segment` | values per 5-minute window, totals, source, freshness |
 | `list_anomalies` | `since`, `until`, `alert_type`, `severity` | alerts with window, measured, baseline, threshold, sample size, rule |
 | `get_sale_order` | `order_name` | date, state, lines, total; **no customer data** |
-| `get_product_availability` | `sku` | on hand, free and forecast quantity |
+| `get_product_availability` | `sku` | on hand, free and forecast quantity, total and per variant |
 | `get_purchase_status` | `sku` | open RFQs and orders, quantities, expected dates |
 | `propose_action` | `kind`, `reason`, `sku`, `quantity`, `alert_id` | id of the pending proposal |
 
 Rules for every tool:
 - **Arguments are validated:** type, allowed values, existing SKU, at most 24 h per call, at most
   50 rows. A cut result says so (`truncated: true`).
-- **The user's rights apply:** no `sudo()`. Without access to purchases, the tool answers
-  "access denied".
+- **The user's rights apply:** no tool reads with `sudo()`. Without access to purchases, the tool
+  answers "access denied"; stock needs the Inventory group. `sudo()` only reads the quantity limit
+  and creates the proposal, because nobody has create rights on it.
+- **A SKU is a model or a variant:** analytics counts by model (`VT-LAP-001`), stock and purchases
+  by variant (`VT-LAP-001-2`). The reading tools accept both; a replenishment needs one variant.
 - **Every result carries evidence:** the Odoo model and ids it came from, for the links (IN-05).
 - **The dataset is fixed by the user**, not by the LLM, so real and demo numbers never mix.
 - **`propose_action`:** at most one proposal per analysis. `replenishment` needs a SKU with a
@@ -237,7 +240,8 @@ In the existing **CommercePulse** menu:
 | **Approval Queue** (FR-06) | pending proposals, reason, evidence, Approve and Reject buttons |
 
 Standard Odoo views wherever they are enough; only the AI Analyst screen needs its own component.
-Every new button carries a `data-track` attribute (tracking contract).
+These are back-office screens: no `data-track` attribute, because `tracker.js` runs only on the
+website.
 
 ## 8. LLM provider and the mock
 

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="res_config_settings_view_form" model="ir.ui.view">
+        <field name="name">res.config.settings.view.form.inherit.vela_ai_agent</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="vela_analytics.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//app[@name='vela_analytics']" position="inside">
+                <block title="AI Analyst" groups="vela_ai_agent.group_ai_manager">
+                    <setting help="The AI analyst cannot propose to buy more units than this. A manager can still correct the quantity.">
+                        <field name="vela_ai_max_quantity"/>
+                    </setting>
+                </block>
+            </xpath>
+        </field>
+    </record>
+</odoo>

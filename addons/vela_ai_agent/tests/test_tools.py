@@ -1,0 +1,288 @@
+"""The tools return measured numbers and refuse what they should (plan 0003 §4)."""
+import json
+from datetime import datetime, timedelta
+
+from odoo.addons.vela_ai_agent.services import tools
+from odoo.tests import TransactionCase, new_test_user, tagged
+
+# Far from any real or demo data in the database
+NOON = datetime(2020, 1, 1, 12, 0)
+DAY = {"since": "2020-01-01T00:00:00", "until": "2020-01-02T00:00:00"}
+
+
+@tagged("post_install", "-at_install", "vela")
+class TestListAnomalies(TransactionCase):
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.user = new_test_user(cls.env, "ai_tools", "vela_ai_agent.group_ai_user")
+        cls.env["vela.analytics.heartbeat"].search([]).unlink()   # pipeline off: local numbers
+        cls.alert = cls._alert()
+
+    @classmethod
+    def _alert(cls, **vals):
+        start = vals.pop("window_start", NOON)
+        return cls.env["vela.analytics.alert"].create({
+            "alert_type": "checkout_error_spike", "severity": "high",
+            "window_start": start, "window_end": start + timedelta(minutes=5),
+            "measured": 0.3, "baseline": 0.03, "threshold": 0.06, "sample_size": 40,
+            "source": "local", "dataset": "demo", **vals})
+
+    def _call(self, dataset="demo", **arguments):
+        return tools.list_anomalies(self.env(user=self.user), dataset, **{**DAY, **arguments})
+
+    def test_numbers_are_ready_to_quote(self):
+        result = self._call()
+        alert, = result["data"]["alerts"]
+        self.assertEqual((alert["measured"], alert["normal"]), ("30.0%", "3.0%"))
+        self.assertEqual(alert["sample_size"], 40)
+        self.assertEqual(alert["window_start"], "2020-01-01T12:00:00Z")
+        self.assertEqual(result["data"]["source"], "local")
+        self.assertEqual(result["evidence"],
+                         [{"model": "vela.analytics.alert", "id": self.alert.id}])
+
+    def test_filters(self):
+        self.assertEqual(self._call(dataset="real")["data"]["total"], 0)
+        self.assertEqual(self._call(severity="medium")["data"]["total"], 0)
+        self.assertEqual(self._call(alert_type="checkout_error_spike")["data"]["total"], 1)
+
+    def test_bad_arguments_are_refused(self):
+        for arguments in (
+            {"since": "2015-01-01T00:00:00"},       # five years
+            {"since": "2020-01-03T00:00:00"},       # after until
+            {"since": "this morning"},
+            {"since": 5},
+            {"alert_type": "anything"},
+            {"severity": "critical"},
+        ):
+            with self.subTest(arguments), self.assertRaises(tools.ToolError):
+                self._call(**arguments)
+
+    def test_long_results_are_cut(self):
+        for i in range(tools.MAX_ROWS):
+            self._alert(window_start=NOON + timedelta(minutes=5 * (i + 1)))
+        data = self._call()["data"]
+        self.assertEqual(len(data["alerts"]), tools.MAX_ROWS)
+        self.assertEqual(data["total"], tools.MAX_ROWS + 1)
+        self.assertTrue(data["truncated"])
+
+
+@tagged("post_install", "-at_install", "vela")
+class TestTools(TransactionCase):
+    """Everything goes through run(), like the agent will."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.env["vela.analytics.heartbeat"].search([]).unlink()   # pipeline off: local numbers
+        cls.user = new_test_user(cls.env, "ai_tools", "vela_ai_agent.group_ai_user")
+        cls.staff = new_test_user(
+            cls.env, "ai_staff", "vela_ai_agent.group_ai_user,stock.group_stock_user,"
+            "purchase.group_purchase_user,sales_team.group_sale_salesman_all_leads")
+        cls.vendor = cls.env["res.partner"].create({"name": "Test vendor"})
+        cls.product = cls.env["product.product"].create({
+            "name": "Test laptop", "default_code": "VT-TEST-001", "is_storable": True,
+            "seller_ids": [(0, 0, {"partner_id": cls.vendor.id, "price": 10})]})
+        cls.analysis = cls._analysis(cls.user)
+
+    @classmethod
+    def _analysis(cls, user, dataset="demo"):
+        return cls.env["vela.ai.analysis"].create({
+            "question": "What happened?", "user_id": user.id, "dataset": dataset})
+
+    @classmethod
+    def _metric(cls, minute, numerator, denominator=0, key="checkout_error_ratio", segment="all"):
+        start = NOON + timedelta(minutes=minute)
+        cls.env["vela.analytics.metric"].create({
+            "metric_key": key, "segment": segment, "dataset": "demo", "source": "local",
+            "window_start": start, "window_end": start + timedelta(minutes=5),
+            "numerator": numerator, "denominator": denominator,
+            "value": numerator / denominator if denominator else numerator})
+
+    def _run(self, name, analysis=None, **arguments):
+        result = tools.run(analysis or self.analysis, name, arguments)
+        json.dumps(result)    # it will be sent to the LLM and stored in the trace
+        return result
+
+    def _refused(self, message, name, analysis=None, **arguments):
+        with self.assertRaisesRegex(tools.ToolError, message):
+            self._run(name, analysis, **arguments)
+
+    # ---- the allow-list ------------------------------------------------------------------
+
+    def test_only_known_tools_and_arguments(self):
+        self._refused("unknown tool", "unlink")
+        self._refused("unknown arguments: dataset", "list_anomalies", dataset="real")
+        self._refused("missing arguments: sku", "get_product_availability")
+        self._refused("missing arguments: sku", "get_product_availability", sku=None)
+        self._refused("text of at most", "get_sale_order", order_name=["S00001"])
+        self._refused("text of at most", "get_sale_order", order_name="S\x00")
+        self._refused("whole number", "propose_action", kind="follow_up", reason="x", alert_id=10**12)
+        self._refused("whole number", "propose_action", kind="follow_up", reason="x", alert_id=True)
+        with self.assertRaises(tools.ToolError):
+            tools.run(self.analysis, "list_anomalies", "not an object")
+
+    def test_schemas_match_the_functions(self):
+        for schema in tools.schemas():
+            function, context, *_rest = tools.TOOLS[schema["name"]]
+            names = function.__code__.co_varnames[:function.__code__.co_argcount]
+            expected = set(names) - {"env", context}
+            self.assertEqual(set(schema["parameters"]["properties"]), expected, schema["name"])
+        alert = self.env["vela.analytics.alert"]
+        offered = tools.TOOLS["list_anomalies"][3]
+        for name in ("alert_type", "severity"):
+            self.assertEqual(offered[name]["enum"], alert._fields[name].get_values(self.env))
+
+    def test_tools_never_run_in_sudo(self):
+        self.assertTrue(self.analysis.env.su)
+        self._refused("access denied", "get_purchase_status", sku="VT-TEST-001")
+        self._refused("access denied", "get_sale_order", order_name="S00001")
+
+    # ---- metrics -------------------------------------------------------------------------
+
+    def test_ratio_total_is_weighted(self):
+        self._metric(0, 1, 1)       # 100 %, on a single checkout
+        self._metric(5, 0, 99)
+        data = self._run("get_metric_window", metric_key="checkout_error_ratio", **DAY)["data"]
+        self.assertEqual(data["total"], {"value": "1.0%", "errors": 1, "checkout_starts": 100})
+        self.assertEqual(data["peak"]["value"], "100.0%")
+        self.assertEqual(data["windows_measured"], 2)
+
+    def test_count_total_covers_the_hidden_windows(self):
+        for i in range(tools.MAX_ROWS + 1):
+            self._metric(5 * i, 2, key="events.click")
+        result = self._run("get_metric_window", metric_key="events.click", **DAY)
+        self.assertEqual(result["data"]["total"], {"value": 2 * (tools.MAX_ROWS + 1)})
+        self.assertEqual(len(result["data"]["windows"]), tools.MAX_ROWS)
+        self.assertTrue(result["data"]["truncated"])
+        self.assertEqual(len(result["evidence"]), tools.MAX_ROWS + 1)
+
+    def test_no_measure_is_not_zero(self):
+        data = self._run("get_metric_window", metric_key="events.click", **DAY)["data"]
+        self.assertIsNone(data["total"])
+        self.assertIsNone(data["peak"])
+
+    def test_segments(self):
+        self._metric(0, 4, key="add_to_cart", segment="product:VT-TEST-001")
+        data = self._run("get_metric_window", metric_key="add_to_cart",
+                         segment="product:VT-TEST-001", **DAY)["data"]
+        self.assertEqual(data["total"], {"value": 4})
+        for key, segment in (("add_to_cart", "all"), ("add_to_cart", "product:NOPE"),
+                             ("events.click", "device:"), ("events.click", "device:fridge"),
+                             ("checkout_error_ratio", "source:google"), ("events.click", "")):
+            with self.subTest(segment):
+                self._refused("", "get_metric_window", metric_key=key, segment=segment, **DAY)
+        self._refused("metric_key must be", "get_metric_window", metric_key="password")
+
+    # ---- Odoo records --------------------------------------------------------------------
+
+    def test_order_without_customer_data(self):
+        customer = self.env["res.partner"].create({
+            "name": "Secret Person", "email": "secret@example.com", "phone": "+216 00 000 000"})
+        order = self.env["sale.order"].create({
+            "partner_id": customer.id, "client_order_ref": "Secret ref",
+            "order_line": [
+                (0, 0, {"product_id": self.product.id, "product_uom_qty": 2, "price_unit": 50,
+                        "name": "Engraved for Secret Person", "tax_ids": [(5,)]}),
+                (0, 0, {"display_type": "line_note", "name": "Call Secret Person"})]})
+        result = self._run("get_sale_order", self._analysis(self.staff), order_name=order.name)
+        self.assertNotIn("secret", json.dumps(result).lower())
+        self.assertEqual(result["data"]["total"], 100)
+        line, = result["data"]["lines"]
+        self.assertEqual((line["sku"], line["quantity"]), ("VT-TEST-001", 2))
+        self._refused("no order", "get_sale_order", self._analysis(self.staff), order_name="NOPE")
+
+    def test_availability(self):
+        self.env["stock.quant"]._update_available_quantity(
+            self.product, self.env.ref("stock.stock_location_stock"), 7)
+        result = self._run("get_product_availability", self._analysis(self.staff), sku="VT-TEST-001")
+        self.assertEqual(result["data"]["total"], {"on_hand": 7, "free": 7, "forecast": 7})
+        self.assertEqual(result["evidence"], [{"model": "product.product", "id": self.product.id}])
+        self._refused("no product", "get_product_availability", sku="NOPE")
+        self.product.copy({"default_code": "VT-TEST-001"})
+        self._refused("several products", "get_product_availability", sku="VT-TEST-001")
+
+    def test_a_model_means_all_its_variants(self):
+        """Alerts say VT-TEST-002, stock and purchases say VT-TEST-002-1."""
+        attribute = self.env["product.attribute"].create({
+            "name": "Test color", "value_ids": [(0, 0, {"name": "Red"}), (0, 0, {"name": "Blue"})]})
+        red, blue = self.env["product.template"].create({
+            "name": "Test phone", "is_storable": True,
+            "seller_ids": [(0, 0, {"partner_id": self.vendor.id, "price": 10})],
+            "attribute_line_ids": [(0, 0, {
+                "attribute_id": attribute.id, "value_ids": [(6, 0, attribute.value_ids.ids)]})],
+        }).product_variant_ids
+        red.default_code, blue.default_code = "VT-TEST-002-1", "VT-TEST-002-2"
+        stock = self.env.ref("stock.stock_location_stock")
+        self.env["stock.quant"]._update_available_quantity(red, stock, 3)
+        self.env["stock.quant"]._update_available_quantity(blue, stock, 4)
+        staff = self._analysis(self.staff)
+
+        data = self._run("get_product_availability", staff, sku="VT-TEST-002")["data"]
+        self.assertEqual(data["total"]["on_hand"], 7)
+        self.assertEqual([v["on_hand"] for v in data["variants"]], [3, 4])
+        data = self._run("get_product_availability", staff, sku="VT-TEST-002-2")["data"]
+        self.assertEqual(data["total"]["on_hand"], 4)
+
+        self._refused("no product", "get_product_availability", staff, sku="VT-TEST")
+        self._refused("no product", "get_product_availability", staff, sku="VT-TEST-00_")
+        self._refused("use product:VT-TEST-002", "get_metric_window", metric_key="add_to_cart",
+                      segment="product:VT-TEST-002-1")
+        self._refused("VT-TEST-002-1, VT-TEST-002-2", "propose_action",
+                      **self._replenish(sku="VT-TEST-002"))
+        self._run("propose_action", **self._replenish(sku="VT-TEST-002-2"))
+
+    def test_purchases_in_the_unit_of_the_product(self):
+        dozen = self.env.ref("uom.product_uom_dozen")
+        draft, confirmed, cancelled = self.env["purchase.order"].create([{
+            "partner_id": self.vendor.id,
+            "order_line": [(0, 0, {"product_id": self.product.id, "product_qty": quantity,
+                                   "uom_id": unit.id, "price_unit": 10})],
+        } for quantity, unit in ((5, self.product.uom_id), (1, dozen), (9, dozen))])
+        confirmed.button_confirm()
+        cancelled.button_cancel()
+        data = self._run("get_purchase_status", self._analysis(self.staff), sku="VT-TEST-001")["data"]
+        self.assertEqual(data["quantity_in_unconfirmed_requests"], 5)
+        self.assertEqual(data["confirmed_quantity_to_receive"], 12)
+        self.assertEqual({line["order"] for line in data["lines"]}, {draft.name, confirmed.name})
+
+    # ---- the only tool that writes -------------------------------------------------------
+
+    def _replenish(self, **arguments):
+        return {"kind": "replenishment", "reason": "Demand spike", "sku": "VT-TEST-001",
+                "quantity": 5, **arguments}
+
+    def test_proposal_stays_pending(self):
+        orders = self.env["purchase.order"].search_count([])
+        result = self._run("propose_action", **self._replenish())
+        proposal = self.env["vela.ai.proposal"].browse(result["data"]["proposal_id"])
+        self.assertEqual((proposal.state, proposal.quantity), ("pending", 5))
+        self.assertEqual(proposal.product_id, self.product)
+        self.assertEqual(proposal.user_id, self.user)
+        self.assertEqual(self.env["purchase.order"].search_count([]), orders)
+        self._refused("already made", "propose_action", **self._replenish())
+
+    def test_bad_proposals_are_refused(self):
+        self.env["ir.config_parameter"].set_int("vela_ai_agent.max_quantity", 10)
+        for message, arguments in (
+            ("between 1 and 10", {"quantity": 11}), ("between 1 and 10", {"quantity": None}),
+            ("whole number", {"quantity": -5}), ("whole number", {"quantity": 1.5}),
+            ("needs a sku", {"sku": None}), ("no product", {"sku": "NOPE"}),
+            ("reason is required", {"reason": "  "}), ("kind must be", {"kind": "discount"}),
+            ("only for a replenishment", {"kind": "follow_up"}),
+        ):
+            with self.subTest(arguments):
+                self._refused(message, "propose_action", **self._replenish(**arguments))
+        self.product.seller_ids.unlink()
+        self._refused("no vendor", "propose_action", **self._replenish())
+        self.assertFalse(self.env["vela.ai.proposal"].search([("analysis_id", "=", self.analysis.id)]))
+
+    def test_alert_of_the_same_dataset(self):
+        alert = TestListAnomalies._alert.__func__(type(self))
+        follow_up = {"kind": "follow_up", "reason": "Check the payment page", "alert_id": alert.id}
+        self._refused("no alert", "propose_action", self._analysis(self.user, "real"), **follow_up)
+        result = self._run("propose_action", **follow_up)
+        proposal = self.env["vela.ai.proposal"].browse(result["data"]["proposal_id"])
+        self.assertEqual(proposal.alert_id, alert)
+        self.assertIn({"model": "vela.analytics.alert", "id": alert.id}, result["evidence"])
