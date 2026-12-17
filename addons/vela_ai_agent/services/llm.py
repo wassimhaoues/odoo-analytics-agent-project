@@ -13,30 +13,32 @@ class ProviderError(Exception):
 
 # ---- mock: a scripted LLM, no network, no key ---------------------------------------------
 
+def _call(name, **arguments):
+    # The mock calls each tool once at most, so its name is also the id of the call
+    return {"text": None, "tool_calls": [{"id": name, "name": name, "arguments": arguments}]}
+
+
+def _say(text):
+    return {"text": text, "tool_calls": []}
+
+
 def _mock(model, messages, tools, timeout):
     """Reads the alerts, quotes one, and proposes an action when the question asks for it.
     The tools are the real ones, so the numbers in its answers come from the database."""
     question = messages[1]["content"]
-    # Each tool is called once at most, so its name is also the id of the call
     done = {m["tool_call_id"]: json.loads(m["content"]) for m in messages if m["role"] == "tool"}
-
-    def call(name, **arguments):
-        return {"text": None, "tool_calls": [{"id": name, "name": name, "arguments": arguments}]}
-
-    def say(text):
-        return {"text": text, "tool_calls": []}
 
     if "list_anomalies" not in done:
         period = re.findall(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", question)
-        return call("list_anomalies", **(dict(zip(("since", "until"), period, strict=True))
+        return _call("list_anomalies", **(dict(zip(("since", "until"), period, strict=True))
                                          if len(period) == 2 else {}))
     result = done["list_anomalies"]
     if "error" in result:
-        return say(f"I could not read the alerts: {result['error']}.")
+        return _say(f"I could not read the alerts: {result['error']}.")
     wanted = re.search(r"alert #(\d+)", question)
     alerts = [a for a in result["alerts"] if not wanted or a["id"] == int(wanted[1])]
     if not alerts:
-        return say("I found no alert in this period.")
+        return _say("I found no alert in this period.")
 
     alert = alerts[0]
     text = (f"{alert['type']} ({alert['segment']}) from {alert['window_start']} to "
@@ -47,25 +49,29 @@ def _mock(model, messages, tools, timeout):
     if result["pipeline_stale"]:
         text += " The pipeline stopped reporting: these are Odoo's local numbers."
     if not re.search(r"propos|suggest|action|restock|replenish", question, re.IGNORECASE):
-        return say(text)
+        return _say(text)
+    return _mock_action(alert, text, done)
 
+
+def _mock_action(alert, text, done):
+    """One proposal: buy the variant with the lowest stock, or a follow-up without a product."""
     reason = f"{alert['type']}: measured {alert['measured']}, normal {alert['normal']}"
     sku = alert["segment"].removeprefix("product:")
     if "propose_action" not in done:
         if sku == alert["segment"]:    # not about a product
-            return call("propose_action", kind="follow_up", reason=reason, alert_id=alert["id"])
+            return _call("propose_action", kind="follow_up", reason=reason, alert_id=alert["id"])
         if "get_product_availability" not in done:
-            return call("get_product_availability", sku=sku)
+            return _call("get_product_availability", sku=sku)
         stock = done["get_product_availability"]
         if "error" in stock:
-            return say(f"{text} I could not read the stock: {stock['error']}.")
+            return _say(f"{text} I could not read the stock: {stock['error']}.")
         lowest = min(stock["variants"], key=lambda variant: variant["forecast"])
-        return call("propose_action", kind="replenishment", reason=reason, sku=lowest["sku"],
+        return _call("propose_action", kind="replenishment", reason=reason, sku=lowest["sku"],
                     quantity=10, alert_id=alert["id"])
     proposal = done["propose_action"]
     if "error" in proposal:
-        return say(f"{text} I could not propose an action: {proposal['error']}.")
-    return say(f"{text} I made one proposal. A manager has to approve it.")
+        return _say(f"{text} I could not propose an action: {proposal['error']}.")
+    return _say(f"{text} I made one proposal. A manager has to approve it.")
 
 
 # ---- Claude (Anthropic Messages API) ------------------------------------------------------

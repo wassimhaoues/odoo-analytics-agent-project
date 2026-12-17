@@ -46,9 +46,9 @@ export class AiAnalyst extends Component {
         }
     }
 
-    onKeydown(ev) {
+    async onKeydown(ev) {
         if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) {
-            this.ask();
+            await this.ask();
         }
     }
 
