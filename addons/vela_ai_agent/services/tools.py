@@ -320,6 +320,7 @@ def propose_action(env, analysis, kind, reason, sku=None, quantity=None, alert_i
     })
     return {
         "data": {"proposal_id": proposal.id, "state": proposal.state,
+                 "quantity": _number(proposal.quantity) or None,
                  "note": "Nothing was executed: a manager has to approve it."},
         "evidence": _evidence(proposal) + _evidence(product) + _evidence(alert),
     }

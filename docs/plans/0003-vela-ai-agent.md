@@ -255,7 +255,8 @@ def chat(messages, tools, timeout):
 - **`mock`** (default): follows a script written in advance, chosen by the question. No network.
   The tools it calls are the real ones, so the numbers in its answers come from the database. The
   screen shows a "Mock AI" badge.
-- **Real provider:** chosen in phase C (D4). Its adapter translates our format to its API.
+- **`claude`:** the Anthropic Messages API, the first real adapter. It translates our format to
+  its API. Still to do before the choice is final (D4): the question list of §9 with a real key.
 
 Configuration in `.env`: `VELA_AI_PROVIDER` (`mock` by default), `VELA_AI_MODEL`,
 `VELA_AI_API_KEY`. `.env.example` gets empty placeholders, `docker-compose.yml` passes them on.
@@ -313,4 +314,4 @@ The addon depends on `vela_analytics` and `purchase`. Each phase is tried on `ve
 | Cost of the real provider | limits of D7, mock by default, real calls only by hand |
 | A question holds a database transaction for up to 60 s | acceptable for a few users; a background job if it becomes a problem |
 | Odoo is in local mode today, so it refuses the pipeline's results | switch to bridge mode before the combined demo |
-| **Open:** the real LLM provider | phase C, with the criteria of D4 |
+| **Open:** confirm the real LLM provider | the `claude` adapter is written; both developers confirm it with the question list of §9 |

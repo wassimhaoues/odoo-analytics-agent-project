@@ -26,6 +26,10 @@ services:
       VELA_BRIDGE_URL: ${VELA_BRIDGE_URL:-}
       VELA_BRIDGE_TOKEN: ${VELA_BRIDGE_TOKEN:-}
       VELA_PIPELINE_TOKEN: ${VELA_PIPELINE_TOKEN:-}  # gateway pusher → /vela/analytics/pipeline
+      # vela_ai_agent → LLM (plan 0003 §8). Default mock: scripted answers, no network, no key.
+      VELA_AI_PROVIDER: ${VELA_AI_PROVIDER:-mock}
+      VELA_AI_MODEL: ${VELA_AI_MODEL:-}
+      VELA_AI_API_KEY: ${VELA_AI_API_KEY:-}
     volumes:
       - odoo-web-data:/var/lib/odoo
       - ./config:/etc/odoo

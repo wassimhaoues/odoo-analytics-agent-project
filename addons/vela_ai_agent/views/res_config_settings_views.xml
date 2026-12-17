@@ -10,6 +10,15 @@
                     <setting help="The AI analyst cannot propose to buy more units than this. A manager can still correct the quantity.">
                         <field name="vela_ai_max_quantity"/>
                     </setting>
+                    <setting help="At the limit, the question ends as failed and keeps its trace.">
+                        <field name="vela_ai_max_calls"/>
+                    </setting>
+                    <setting help="Between 5 and 100: Odoo stops any request after 120 seconds.">
+                        <field name="vela_ai_max_seconds"/>
+                    </setting>
+                    <setting help="Set in .env (VELA_AI_PROVIDER, VELA_AI_MODEL). The API key is never stored in Odoo.">
+                        <field name="vela_ai_provider"/>
+                    </setting>
                 </block>
             </xpath>
         </field>

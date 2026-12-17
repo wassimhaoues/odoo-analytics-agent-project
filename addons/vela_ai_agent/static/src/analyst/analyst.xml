@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="vela_ai_agent.Analyst">
+        <div class="o_action h-100 overflow-auto bg-view">
+            <div class="container py-4" style="max-width: 60rem;">
+                <div class="d-flex align-items-center gap-2 mb-3">
+                    <h2 class="mb-0">AI Analyst</h2>
+                    <span t-if="this.state.provider.provider === 'mock'"
+                          class="badge text-bg-warning">Mock AI: scripted answers</span>
+                    <span t-else="" class="badge text-bg-info" t-out="this.state.provider.model"/>
+                </div>
+
+                <label for="vela_ai_question" class="form-label">Your question</label>
+                <textarea id="vela_ai_question" class="form-control" rows="3" maxlength="1000"
+                          t-model.proxy="this.state.question" t-on-keydown="this.onKeydown"
+                          t-att-disabled="this.state.busy"
+                          placeholder="Why are checkouts failing?"/>
+                <div class="form-text">
+                    The question is sent to the AI provider: do not write personal data in it.
+                </div>
+                <div class="d-flex align-items-center gap-2 my-3">
+                    <label for="vela_ai_dataset" class="form-label mb-0">Data</label>
+                    <select id="vela_ai_dataset" class="form-select w-auto"
+                            t-model.proxy="this.state.dataset" t-att-disabled="this.state.busy">
+                        <option value="real">Real</option>
+                        <option value="demo">Demo</option>
+                    </select>
+                    <button class="btn btn-primary" t-on-click="() => this.ask()"
+                            t-att-disabled="this.state.busy or !this.state.question.trim()">Ask</button>
+                </div>
+
+                <div t-if="this.state.busy" class="alert alert-info" role="status">
+                    The analyst is reading the data. This can take up to a minute.
+                </div>
+                <div t-if="this.state.error" class="alert alert-danger" role="alert"
+                     t-out="this.state.error"/>
+
+                <div t-foreach="this.state.cards" t-as="card" t-key="card.id" class="card mb-3">
+                    <div class="card-body">
+                        <h4 class="text-break" t-out="card.question"/>
+                        <div t-if="card.error" class="alert alert-danger" role="alert">
+                            The question was not answered: <t t-out="card.error"/>
+                        </div>
+                        <div t-if="card.unverified_numbers" class="alert alert-warning" role="alert">
+                            Check these numbers, they are not in the data the analyst read:
+                            <strong t-out="card.unverified_numbers"/>
+                        </div>
+                        <div t-if="card.stale" class="alert alert-warning" role="alert">
+                            The numbers behind this answer were out of date.
+                        </div>
+                        <p t-if="card.answer" class="fs-5 text-break" style="white-space: pre-wrap;"
+                           t-out="card.answer"/>
+
+                        <div t-foreach="card.proposal" t-as="proposal" t-key="proposal.id"
+                             class="alert alert-info d-flex align-items-center gap-2">
+                            <div class="flex-grow-1">
+                                <strong t-out="this.kind(proposal)"/>: <t t-out="proposal.reason"/>
+                                <div class="small">Nothing is done until a manager approves it.</div>
+                            </div>
+                            <button class="btn btn-secondary"
+                                    t-on-click="() => this.open('vela.ai.proposal', [proposal.id], 'Proposal')">
+                                Open the proposal
+                            </button>
+                        </div>
+
+                        <h5 class="mt-3">Evidence</h5>
+                        <p t-if="!card.evidence.length" class="text-muted">No record was used.</p>
+                        <div class="d-flex flex-wrap gap-2">
+                            <button t-foreach="card.evidence" t-as="group" t-key="group.model"
+                                    class="btn btn-secondary btn-sm"
+                                    t-on-click="() => this.open(group.model, group.ids, group.label)">
+                                <t t-out="group.label"/> (<t t-out="group.ids.length"/>)
+                            </button>
+                        </div>
+                        <div class="text-muted small mt-2">
+                            <t t-if="card.source">Source: <t t-out="this.source(card)"/>. </t>
+                            <t t-if="card.computed_at">Computed on <t t-out="this.date(card.computed_at)"/>. </t>
+                            Data: <t t-out="card.dataset"/>. Answered by <t t-out="card.provider"/>
+                            (<t t-out="card.model"/>) in <t t-out="card.duration.toFixed(1)"/> s.
+                        </div>
+                        <details class="mt-2">
+                            <summary>What the analyst did: <t t-out="(card.tool_trace || []).length"/> tool calls</summary>
+                            <div t-foreach="card.tool_trace || []" t-as="step" t-key="step_index" class="mt-2">
+                                <code t-out="step.tool"/> <span class="text-muted small"><t t-out="step.seconds"/> s</span>
+                                <pre class="small border rounded p-2 mb-0 overflow-auto" style="max-height: 20rem;"
+                                     t-out="this.json({ arguments: step.arguments, result: step.result })"/>
+                            </div>
+                        </details>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </t>
+</templates>
