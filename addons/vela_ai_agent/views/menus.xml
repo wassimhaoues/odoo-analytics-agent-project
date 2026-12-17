@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
+    <menuitem id="menu_overview" name="Overview" parent="vela_analytics.menu_root" sequence="1"
+              action="action_overview" groups="group_ai_user"/>
     <menuitem id="menu_ai" name="AI Analyst" parent="vela_analytics.menu_root" sequence="7"
               groups="group_ai_user">
         <menuitem id="menu_analyst" name="Ask a question" action="action_analyst" sequence="5"/>

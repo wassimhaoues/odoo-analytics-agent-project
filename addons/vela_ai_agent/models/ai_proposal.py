@@ -1,6 +1,7 @@
 """One action suggested by the AI analyst, waiting for a person (plan 0003 §5)."""
 from odoo import fields, models
 from odoo.exceptions import AccessError, UserError
+from odoo.tools import plaintext2html
 
 # The only business field a manager may edit is the quantity. Our own code writes the rest.
 SERVER_FIELDS = {
@@ -22,6 +23,8 @@ class VelaAiProposal(models.Model):
     user_id = fields.Many2one(related="analysis_id.user_id", string="Asked by", store=True,
                               index=True)
     dataset = fields.Selection(related="analysis_id.dataset")
+    answer = fields.Text(related="analysis_id.answer", string="Answer of the analyst")
+    unverified_numbers = fields.Char(related="analysis_id.unverified_numbers")
     alert_id = fields.Many2one("vela.analytics.alert", readonly=True, ondelete="set null")
 
     # What is proposed
@@ -67,11 +70,63 @@ class VelaAiProposal(models.Model):
         if any(proposal.state != "pending" for proposal in self):
             raise UserError(self.env._("This proposal was already reviewed."))
 
+    def _close(self, state, **vals):
+        # sudo: write() refuses these fields to users; _check_pending checked the rights
+        self.sudo().write({"state": state, "reviewer_id": self.env.uid,
+                           "reviewed_at": fields.Datetime.now(), **vals})
+
     def action_reject(self):
         self._check_pending()
-        # sudo: write() refuses these fields to users; the rights were checked just above
-        self.sudo().write({
-            "state": "rejected",
-            "reviewer_id": self.env.uid,
-            "reviewed_at": fields.Datetime.now(),
+        self._close("rejected")
+
+    def action_approve(self):
+        """Our code acts, with the manager's own rights, and never confirms a purchase."""
+        self.ensure_one()
+        self._check_pending()
+        create = {"follow_up": self._create_activity, "replenishment": self._create_rfq}[self.kind]
+        try:
+            with self.env.cr.savepoint():
+                record, outcome = create()
+        except AccessError:
+            # Still pending: another manager may have the right
+            raise UserError(self.env._(
+                "You do not have the rights to create this in Odoo. A draft replenishment "
+                "request needs the Purchase rights.")) from None
+        except UserError as exc:
+            self._close("failed", outcome=str(exc))
+            return
+        self._close("approved", outcome=outcome, result_model=record._name, result_id=record.id)
+
+    def _create_activity(self):
+        """On the product when there is one; alerts do not support activities."""
+        target = self.product_id or self
+        activity = target.activity_schedule(
+            "mail.mail_activity_data_todo", user_id=self.env.uid,
+            summary=self.env._("AI proposal: %s", self.alert_id.name or self.env._("follow-up")),
+            note=plaintext2html(self.reason))
+        return activity, self.env._("Activity created on %s", target.display_name)
+
+    def _create_rfq(self):
+        seller = self.product_id._get_filtered_sellers(quantity=None)[:1]
+        if not seller:
+            raise UserError(self.env._("%s has no vendor any more.", self.product_id.display_name))
+        order = self.env["purchase.order"].create({
+            "partner_id": seller.partner_id.id,
+            "origin": self.env._("AI proposal %s", self.id),
+            "order_line": [fields.Command.create({
+                "product_id": self.product_id.id,
+                "product_qty": self.quantity,
+                "uom_id": self.product_id.uom_id.id,
+            })],
         })
+        return order, self.env._("Draft request %s created", order.name)
+
+    def action_open_result(self):
+        self.ensure_one()
+        if self.result_model == "mail.activity":    # it lives on a record: open that record
+            record = self.product_id or self
+        else:
+            record = self.env[self.result_model].browse(self.result_id)
+        if not record.exists():
+            raise UserError(self.env._("This record was deleted."))
+        return record._get_records_action()

@@ -1,6 +1,6 @@
 # Plan 0003: `vela_ai_agent`, the AI analyst
 
-- Status: decisions D1–D8 approved by Ala and Wassim (2026-12-15). Nothing built yet.
+- Status: decisions D1–D8 approved by Ala and Wassim (2026-12-15). Phases A–D built; real LLM to confirm (§12).
 - Spec: [docs/specs/01-odoo-addons.md](../specs/01-odoo-addons.md) (FR-04…07, §4–§7, T1, T4, T5),
   [03-combined-architecture.md](../specs/03-combined-architecture.md) (IN-04…06, fallback)
 - Builds on: [plan 0001](0001-vela-analytics.md) (metrics, alerts, demo scenarios),
