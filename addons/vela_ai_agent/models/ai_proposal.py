@@ -21,6 +21,7 @@ class VelaAiProposal(models.Model):
                                   ondelete="restrict")
     user_id = fields.Many2one(related="analysis_id.user_id", string="Asked by", store=True,
                               index=True)
+    dataset = fields.Selection(related="analysis_id.dataset")
     alert_id = fields.Many2one("vela.analytics.alert", readonly=True, ondelete="set null")
 
     # What is proposed
@@ -68,7 +69,6 @@ class VelaAiProposal(models.Model):
 
     def action_reject(self):
         self._check_pending()
-        # sudo: write() refuses these fields to users; the rights were checked just above
         # sudo: write() refuses these fields to users; the rights were checked just above
         self.sudo().write({
             "state": "rejected",

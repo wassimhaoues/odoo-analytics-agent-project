@@ -18,6 +18,7 @@ docs/plans/0003-vela-ai-agent.md, ADR 0012.
         "security/ir.access.csv",
         "views/ai_analysis_views.xml",
         "views/ai_proposal_views.xml",
+        "views/res_config_settings_views.xml",
         "views/menus.xml",
     ],
     "installable": True,
