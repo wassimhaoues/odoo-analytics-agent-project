@@ -2,6 +2,7 @@
 <odoo>
     <menuitem id="menu_ai" name="AI Analyst" parent="vela_analytics.menu_root" sequence="7"
               groups="group_ai_user">
+        <menuitem id="menu_analyst" name="Ask a question" action="action_analyst" sequence="5"/>
         <menuitem id="menu_analyses" name="Analyses" action="action_analyses" sequence="10"/>
         <menuitem id="menu_proposals" name="Approval Queue" action="action_proposals" sequence="20"/>
     </menuitem>

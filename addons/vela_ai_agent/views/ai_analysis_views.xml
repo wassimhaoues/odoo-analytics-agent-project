@@ -43,6 +43,9 @@
                     <group string="Answer" invisible="not answer">
                         <field name="answer" nolabel="1" colspan="2"/>
                     </group>
+                    <group string="Proposed action" invisible="not proposal_ids">
+                        <field name="proposal_ids" nolabel="1" colspan="2"/>
+                    </group>
                     <group>
                         <group string="Question">
                             <field name="user_id"/>
@@ -84,6 +87,11 @@
                 <filter string="Demo" name="demo" domain="[('dataset', '=', 'demo')]"/>
             </search>
         </field>
+    </record>
+
+    <record id="action_analyst" model="ir.actions.client">
+        <field name="name">Ask a question</field>
+        <field name="tag">vela_ai_agent.analyst</field>
     </record>
 
     <record id="action_analyses" model="ir.actions.act_window">
