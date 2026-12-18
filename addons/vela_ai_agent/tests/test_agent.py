@@ -149,3 +149,25 @@ class TestAgent(TransactionCase):
         self.assertEqual(analysis.proposal_ids.alert_id, self.alert)
         self.assertEqual(analysis.proposal_ids.kind, "follow_up")
         self.assertFalse(analysis.unverified_numbers)
+
+    # ---- pipeline or local numbers (IN-04) -----------------------------------------------
+
+    def _ask_in_bridge_mode(self, heartbeat_minutes):
+        self.alert.copy({"source": "pipeline", "measured": 0.5})
+        self.env["vela.analytics.heartbeat"]._store(
+            fields.Datetime.now() - timedelta(minutes=heartbeat_minutes), False)
+        with patch.dict("os.environ", {
+                "VELA_AI_PROVIDER": "mock", "VELA_DELIVERY_MODE": "bridge",
+                "VELA_BRIDGE_URL": "http://gateway:8000", "VELA_BRIDGE_TOKEN": "x"}):
+            return self.env["vela.ai.analysis"].with_user(self.user).ask("Why?", "demo")
+
+    def test_fresh_pipeline_numbers(self):
+        analysis = self._ask_in_bridge_mode(1)
+        self.assertEqual((analysis.source, analysis.stale), ("pipeline", False))
+        self.assertIn("measured 50.0%", analysis.answer)
+
+    def test_stopped_pipeline_falls_back_and_says_so(self):
+        analysis = self._ask_in_bridge_mode(16)
+        self.assertEqual(analysis.source, "local")
+        self.assertIn("measured 30.0%", analysis.answer)
+        self.assertIn("pipeline stopped reporting", analysis.answer)

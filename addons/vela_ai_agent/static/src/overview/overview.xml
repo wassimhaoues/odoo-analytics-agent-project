@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="vela_ai_agent.OverviewChart">
+        <div style="height: 14rem;">
+            <canvas t-ref="this.chart.ref" role="img" t-att-aria-label="this.props.label"/>
+        </div>
+    </t>
+
+    <t t-name="vela_ai_agent.Overview">
+        <div class="o_action h-100 overflow-auto bg-view">
+            <div class="container-xl py-4" t-att-aria-busy="this.state.loading">
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+                    <h2 class="mb-0 me-auto">Overview</h2>
+                    <select class="form-select w-auto" aria-label="Time range"
+                            t-on-change="(ev) => this.onFilter('hours', ev)">
+                        <option value="1" t-att-selected="this.state.hours === 1">Last hour</option>
+                        <option value="6" t-att-selected="this.state.hours === 6">Last 6 hours</option>
+                        <option value="24" t-att-selected="this.state.hours === 24">Last 24 hours</option>
+                    </select>
+                    <select class="form-select w-auto" aria-label="Segment"
+                            t-on-change="(ev) => this.onFilter('segment', ev)">
+                        <option t-foreach="this.state.data.segments" t-as="segment" t-key="segment"
+                                t-att-value="segment" t-att-selected="segment === this.state.segment"
+                                t-out="segment === 'all' ? 'All traffic' : segment"/>
+                    </select>
+                    <select class="form-select w-auto" aria-label="Data"
+                            t-on-change="(ev) => this.onFilter('dataset', ev)">
+                        <option value="real" t-att-selected="this.state.dataset === 'real'">Real data</option>
+                        <option value="demo" t-att-selected="this.state.dataset === 'demo'">Demo data</option>
+                    </select>
+                    <button class="btn btn-secondary" t-on-click="() => this.load()"
+                            t-att-disabled="this.state.loading">Refresh</button>
+                </div>
+
+                <p class="text-muted">
+                    Source: <t t-out="this.state.data.source === 'pipeline' ? 'Spark pipeline' : 'Odoo (local)'"/>.
+                    <t t-if="this.state.data.computed_at">Computed on <t t-out="this.date(this.state.data.computed_at)"/>.</t>
+                    <t t-else="">Nothing computed yet.</t>
+                </p>
+                <div t-if="this.state.data.pipeline_stale" class="alert alert-warning" role="alert">
+                    The pipeline stopped reporting. These are Odoo's own numbers.
+                </div>
+                <div t-if="this.state.data.stale" class="alert alert-warning" role="alert">
+                    These numbers are out of date.
+                </div>
+
+                <div class="row row-cols-2 row-cols-md-4 g-3 mb-4">
+                    <div t-foreach="this.kpis" t-as="kpi" t-key="kpi[0]" class="col">
+                        <div class="border rounded p-3 h-100">
+                            <div class="text-muted" t-out="kpi[1]"/>
+                            <div class="fs-2 fw-bold" t-out="this.state.data.totals[kpi[0]].toLocaleString()"/>
+                        </div>
+                    </div>
+                    <div class="col">
+                        <div class="border rounded p-3 h-100">
+                            <div class="text-muted">Checkout error rate</div>
+                            <div class="fs-2 fw-bold" t-out="this.percent(this.state.data.error_ratio)"/>
+                            <div class="text-muted small">
+                                <t t-out="this.state.data.totals.checkout_error"/> errors for
+                                <t t-out="this.state.data.totals.checkout_started"/> checkouts
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row g-4 mb-4">
+                    <div class="col-lg-6">
+                        <h4>Page views</h4>
+                        <OverviewChart label="'Page views'" color="'#3b7dd8'" labels="this.labels"
+                                       values="this.values('page_view')"/>
+                    </div>
+                    <div class="col-lg-6">
+                        <h4>Checkout error rate</h4>
+                        <OverviewChart label="'Checkout error rate'" color="'#c9431f'" labels="this.labels"
+                                       values="this.values('error_ratio')" isRatio="true"/>
+                    </div>
+                </div>
+
+                <div class="row g-4">
+                    <div class="col-lg-8">
+                        <h4>Open alerts (<t t-out="this.state.data.alert_count"/>)</h4>
+                        <p t-if="!this.state.data.alerts.length" class="text-muted">No open alert in this period.</p>
+                        <div t-else="" class="table-responsive">
+                            <table class="table table-hover">
+                                <thead><tr>
+                                    <th>Alert</th><th>When</th><th class="text-end">Measured</th>
+                                    <th class="text-end">Normal</th><th class="text-end">Cases</th>
+                                </tr></thead>
+                                <tbody>
+                                    <tr t-foreach="this.state.data.alerts" t-as="alert" t-key="alert.id">
+                                        <td>
+                                            <button class="btn btn-link p-0 text-start" t-on-click="() => this.openAlert(alert.id)"
+                                                    t-out="alert.name"/>
+                                            <span t-attf-class="badge ms-2 {{alert.severity === 'high' ? 'text-bg-danger' : 'text-bg-warning'}}"
+                                                  t-out="alert.severity"/>
+                                        </td>
+                                        <td t-out="this.date(alert.window_start)"/>
+                                        <td class="text-end" t-out="this.measure(alert, alert.measured)"/>
+                                        <td class="text-end" t-out="this.measure(alert, alert.baseline)"/>
+                                        <td class="text-end" t-out="alert.sample_size"/>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="col-lg-4">
+                        <h4>Most added to cart</h4>
+                        <p class="text-muted small">All traffic, whatever the segment.</p>
+                        <p t-if="!this.state.data.products.length" class="text-muted">Nothing in this period.</p>
+                        <table t-else="" class="table">
+                            <tbody>
+                                <tr t-foreach="this.state.data.products" t-as="product" t-key="product[0]">
+                                    <td t-out="product[0]"/><td class="text-end" t-out="product[1]"/>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </t>
+</templates>

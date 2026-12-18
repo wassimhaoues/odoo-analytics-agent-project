@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_overview" model="ir.actions.client">
+        <field name="name">Overview</field>
+        <field name="tag">vela_ai_agent.overview</field>
+    </record>
+
+    <record id="view_alert_form" model="ir.ui.view">
+        <field name="name">vela.analytics.alert.form.inherit.vela_ai_agent</field>
+        <field name="model">vela.analytics.alert</field>
+        <field name="inherit_id" ref="vela_analytics.view_alert_form"/>
+        <field name="arch" type="xml">
+            <button name="action_acknowledge" position="before">
+                <button name="action_ask_analyst" type="object" string="Ask the analyst"
+                        groups="vela_ai_agent.group_ai_user"/>
+            </button>
+        </field>
+    </record>
+</odoo>

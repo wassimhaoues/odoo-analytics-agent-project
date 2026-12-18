@@ -18,6 +18,7 @@ docs/plans/0003-vela-ai-agent.md, ADR 0012.
         "security/ir.access.csv",
         "views/ai_analysis_views.xml",
         "views/ai_proposal_views.xml",
+        "views/analytics_views.xml",
         "views/res_config_settings_views.xml",
         "views/menus.xml",
     ],
@@ -25,6 +26,8 @@ docs/plans/0003-vela-ai-agent.md, ADR 0012.
         "web.assets_backend": [
             "vela_ai_agent/static/src/analyst/analyst.js",
             "vela_ai_agent/static/src/analyst/analyst.xml",
+            "vela_ai_agent/static/src/overview/overview.js",
+            "vela_ai_agent/static/src/overview/overview.xml",
         ],
     },
     "installable": True,
