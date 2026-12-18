@@ -158,6 +158,20 @@ class TestTools(TransactionCase):
         self.assertTrue(result["data"]["truncated"])
         self.assertEqual(len(result["evidence"]), tools.MAX_ROWS + 1)
 
+    def test_a_long_period_is_read_by_day(self):
+        self._metric(0, 1, 2)
+        self._metric(5, 0, 2)
+        self._metric(24 * 60, 1, 1)
+        month = {"since": "2019-12-10T00:00:00", "until": "2020-01-10T00:00:00"}
+        data = self._run("get_metric_window", metric_key="checkout_error_ratio", **month)["data"]
+        self.assertEqual(data["days"], [
+            {"day": "2020-01-01", "value": "25.0%", "errors": 1, "checkout_starts": 4},
+            {"day": "2020-01-02", "value": "100.0%", "errors": 1, "checkout_starts": 1}])
+        self.assertEqual(data["total"]["value"], "40.0%")
+        self.assertEqual(data["measured_from"], "2020-01-01T12:00:00Z")
+        self._refused("31 days", "get_metric_window", metric_key="events.click",
+                      since="2019-12-01T00:00:00", until="2020-01-10T00:00:00")
+
     def test_no_measure_is_not_zero(self):
         data = self._run("get_metric_window", metric_key="events.click", **DAY)["data"]
         self.assertIsNone(data["total"])
@@ -192,6 +206,44 @@ class TestTools(TransactionCase):
         line, = result["data"]["lines"]
         self.assertEqual((line["sku"], line["quantity"]), ("VT-TEST-001", 2))
         self._refused("no order", "get_sale_order", self._analysis(self.staff), order_name="NOPE")
+
+    def test_find_products(self):
+        category = self.env["product.public.category"].create({"name": "Test keypads"})
+        self.product.is_published = True
+        self.product.public_categ_ids = category
+        self.env["product.product"].create({    # not published: the shop does not show it
+            "name": "Test laptop, hidden", "default_code": "VT-TEST-009"})
+        self.env["stock.quant"]._update_available_quantity(
+            self.product, self.env.ref("stock.stock_location_stock"), 7)
+        staff = self._analysis(self.staff)
+        for query in ("test laptops", "LAPTOP test", "keypad test", "VT-TEST-0"):
+            with self.subTest(query):
+                result = self._run("find_products", staff, query=query)
+                product, = result["data"]["products"]
+                self.assertEqual((product["sku"], product["on_hand"]), ("VT-TEST-001", 7))
+        self.assertEqual(result["evidence"],
+                         [{"model": "product.template", "id": self.product.product_tmpl_id.id}])
+        # Without the Inventory group: the product, not its stock
+        data = self._run("find_products", query="test laptop")["data"]
+        self.assertNotIn("on_hand", data["products"][0])
+        self.assertIn("may not read", data["stock"])
+        # Nothing found, or nothing asked: the categories help to ask again
+        for query in ("no such thing", None, "%"):
+            with self.subTest(query):
+                data = self._run("find_products", staff, query=query)["data"]
+                self.assertNotIn("products", data if query != "no such thing" else {})
+                self.assertIn({"category": "Test keypads", "products": 1}, data["categories"])
+
+    def test_top_products(self):
+        self._metric(0, 2, key="add_to_cart", segment="product:VT-TEST-001")
+        self._metric(5, 3, key="add_to_cart", segment="product:VT-TEST-001")
+        self._metric(5, 4, key="add_to_cart", segment="product:VT-GONE-001")
+        self._metric(5, 99, key="events.add_to_cart")
+        result = self._run("get_top_products", **DAY)
+        self.assertEqual(result["data"]["products"], [
+            {"sku": "VT-TEST-001", "product": "Test laptop", "added_to_cart": 5},
+            {"sku": "VT-GONE-001", "product": None, "added_to_cart": 4}])
+        self.assertEqual(len(result["evidence"]), 3)
 
     def test_availability(self):
         self.env["stock.quant"]._update_available_quantity(

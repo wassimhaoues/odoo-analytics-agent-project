@@ -30,6 +30,7 @@ services:
       # vela_ai_agent → LLM (plan 0003 §8). Default mock: scripted answers, no network, no key.
       VELA_AI_PROVIDER: ${VELA_AI_PROVIDER:-mock}
       VELA_AI_MODEL: ${VELA_AI_MODEL:-}
+      VELA_AI_VOICE_MODEL: ${VELA_AI_VOICE_MODEL:-}
       VELA_AI_API_KEY: ${VELA_AI_API_KEY:-}
     volumes:
       - odoo-web-data:/var/lib/odoo

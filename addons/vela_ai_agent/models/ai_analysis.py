@@ -7,7 +7,7 @@ from odoo import api, fields, models
 from odoo.addons.vela_analytics.models.analytics_metric import DATASETS, SOURCES
 from odoo.exceptions import UserError
 
-from ..services import agent, llm, number_check
+from ..services import agent, llm, number_check, voice
 
 MAX_QUESTION = 1000
 
@@ -23,6 +23,9 @@ class VelaAiAnalysis(models.Model):
     user_id = fields.Many2one("res.users", string="Asked by", required=True, readonly=True,
                               index=True, default=lambda self: self.env.user)
     dataset = fields.Selection(DATASETS, required=True, default="real", readonly=True)
+
+    voice = fields.Boolean("Asked by voice", readonly=True)
+    previous_id = fields.Many2one("vela.ai.analysis", "Follow-up of", readonly=True, index="btree_not_null")
 
     # The result
     state = fields.Selection(
@@ -50,8 +53,9 @@ class VelaAiAnalysis(models.Model):
     duration = fields.Float("Duration (s)", readonly=True)
 
     @api.model
-    def ask(self, question, dataset="real"):
-        """Answer one question and keep it with its proof. A failed answer is kept too."""
+    def ask(self, question, dataset="real", previous_id=None, spoken=False):
+        """Answer one question and keep it with its proof. A failed answer is kept too.
+        previous_id: in a conversation, the analysis just before this one."""
         self.browse().check_access("read")
         question = question.strip() if isinstance(question, str) else ""
         if not 0 < len(question) <= MAX_QUESTION or "\x00" in question:
@@ -59,13 +63,19 @@ class VelaAiAnalysis(models.Model):
         if dataset not in dict(DATASETS):
             raise UserError(self.env._("Unknown dataset."))
 
+        previous = self.browse()
+        if type(previous_id) is int:    # their own questions only, whatever the browser sends
+            previous = self.search([("id", "=", previous_id), ("user_id", "=", self.env.uid),
+                                    ("dataset", "=", dataset), ("state", "=", "done")])
+
         provider, model = llm.config()
         started = time.monotonic()
         # sudo: nobody has create rights on analyses, so nobody can forge one. The tools
         # switch back to the rights of user_id.
         analysis = self.sudo().create({
             "question": question, "dataset": dataset, "user_id": self.env.uid,
-            "provider": provider, "model": model})
+            "provider": provider, "model": model,
+            "previous_id": previous.id, "voice": bool(spoken)})
         result = agent.run(analysis)
         results = [step["result"] for step in result["trace"]]
         analysis.write({
@@ -76,7 +86,8 @@ class VelaAiAnalysis(models.Model):
             "evidence": result["evidence"],
             "unverified_numbers": ", ".join(number_check.unverified(
                 # The LLM is told the date: the current year is not an invented number
-                result["answer"] or "", f"{question} {fields.Date.today().year}", results)),
+                result["answer"] or "", f"{question} {previous.question or ''} {fields.Date.today().year}",
+                results + [step["result"] for step in previous.tool_trace or []])),
             "duration": time.monotonic() - started,
             **self._freshness_vals(results),
         })
@@ -113,7 +124,18 @@ class VelaAiAnalysis(models.Model):
 
     @api.model
     def get_provider(self):
-        """Which LLM answers, for the badge of the screen."""
+        """Which LLM answers, for the badge of the screen, and whether one can talk to it."""
         self.browse().check_access("read")
         provider, model = llm.config()
-        return {"provider": provider, "model": model}
+        return {"provider": provider, "model": model, "voice": voice.model()}
+
+    @api.model
+    def start_voice(self, offer):
+        """Open a voice session for the browser. The API key stays here."""
+        self.browse().check_access("read")
+        if not isinstance(offer, str) or not 0 < len(offer) <= voice.MAX_OFFER:
+            raise UserError(self.env._("The browser sent an unreadable audio offer."))
+        try:
+            return voice.open_session(offer)
+        except llm.ProviderError as exc:
+            raise UserError(self.env._("The voice could not start: %s.", exc)) from None

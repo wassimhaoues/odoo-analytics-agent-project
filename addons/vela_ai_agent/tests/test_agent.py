@@ -56,7 +56,7 @@ class TestAgent(TransactionCase):
 
     def test_an_endless_llm_is_stopped(self):
         result = self._run(*[ask_tool()] * 10)
-        self.assertIn("6 tool calls", result["error"])
+        self.assertIn("8 tool calls", result["error"])
         self.assertFalse(result["answer"])
         self.assertEqual(len(result["trace"]), agent.MAX_CALLS)
 

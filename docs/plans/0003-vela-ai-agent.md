@@ -24,7 +24,7 @@ Two rules hold everywhere:
 
 ```
 Manager ──question──► vela_ai_agent (Odoo server)
-                        │  loop: LLM ◄──► tools, at most 6 tool calls, 60 s
+                        │  loop: LLM ◄──► tools, at most 8 tool calls, 60 s
                         │
                         ├─ read tools ──► _snapshot (metrics, alerts: pipeline or local)
                         │                 sale.order, product, purchase.order
@@ -47,7 +47,7 @@ Not in scope (spec 01 §8): automatic purchasing, refunds, price changes, live s
 | D4 | LLM | A provider interface and a mock first; then OpenAI `gpt-6.2-sol` (ADR 0013) |
 | D5 | What the agent can write | Only a proposal: a follow-up activity or a draft replenishment RFQ |
 | D6 | Roles | User asks, Manager approves |
-| D7 | Loop limits | 6 tool calls and 60 seconds per question |
+| D7 | Loop limits | 8 tool calls (6 until 2026-12-18) and 60 seconds per question |
 | D8 | Voice | After the MVP, optional |
 
 ### D1. Where the agent loop runs
@@ -113,7 +113,7 @@ Not in scope (spec 01 §8): automatic purchasing, refunds, price changes, live s
   account impossible.
 
 ### D7. Loop limits
-- **Decision:** at most 6 tool calls and 60 seconds per question, both adjustable in Settings.
+- **Decision:** at most 8 tool calls and 60 seconds per question (6 calls at first: no margin on an alert question), both adjustable in Settings.
   At the limit, the analysis is saved as `failed` with a clear message and its partial trace.
 - **Why:** an LLM can repeat the same call, and each turn costs time and money. 60 s stays under
   Odoo's default request limit (`limit_time_real` = 120 s).
@@ -154,15 +154,17 @@ An allow-list of Python methods. No SQL, no `eval`, no free choice of model or f
 
 | Tool | Arguments | Returns |
 |---|---|---|
-| `get_metric_window` | `metric_key`, `since`, `until`, `segment` | values per 5-minute window, totals, source, freshness |
+| `get_metric_window` | `metric_key`, `since`, `until`, `segment` | total, peak, source, freshness; values per 5-minute window, or per day over 24 h |
 | `list_anomalies` | `since`, `until`, `alert_type`, `severity` | alerts with window, measured, baseline, threshold, sample size, rule |
+| `get_top_products` | `since`, `until` | the 10 products most added to the cart |
+| `find_products` | `query` | products by name, brand, category or SKU: SKU, stock; the categories when nothing is found |
 | `get_sale_order` | `order_name` | date, state, lines, total; **no customer data** |
 | `get_product_availability` | `sku` | on hand, free and forecast quantity, total and per variant |
 | `get_purchase_status` | `sku` | open RFQs and orders, quantities, expected dates |
 | `propose_action` | `kind`, `reason`, `sku`, `quantity`, `alert_id` | id of the pending proposal |
 
 Rules for every tool:
-- **Arguments are validated:** type, allowed values, existing SKU, at most 24 h per call, at most
+- **Arguments are validated:** type, allowed values, existing SKU, at most 31 days per call, at most
   50 rows. A cut result says so (`truncated: true`).
 - **The user's rights apply:** no tool reads with `sudo()`. Without access to purchases, the tool
   answers "access denied"; stock needs the Inventory group. `sudo()` only reads the quantity limit
@@ -173,6 +175,10 @@ Rules for every tool:
 - **The dataset is fixed by the user**, not by the LLM, so real and demo numbers never mix.
 - **`propose_action`:** at most one proposal per analysis. `replenishment` needs a SKU with a
   vendor, and a quantity between 1 and a maximum set in Settings.
+
+`find_products`, `get_top_products` and the 31 days were added on 2026-12-18, after the owner's
+first spoken test: people say "iPhone 15", not `VT-PHN-002`, and ask about the last month. Visitors
+are still not measured: the tool says that page views are not visitors.
 
 ## 5. Models
 
@@ -306,7 +312,7 @@ The results go in `docs/reports/`, for the report.
 | **B. Tools** | the five read tools, `propose_action`, validation, evidence | tool tests pass, still without any LLM |
 | **C. Agent** | provider interface, mock, loop, number check, AI Analyst screen; then the real provider | T4 works with the mock, then with the real provider |
 | **D. Control and dashboard** | approval actions, Approval Queue, Overview, "Ask the analyst" button | T5, FR-04 and the full demo work |
-| **E. Voice** | GPT-Live in front of the same loop (ADR 0013) | a spoken question gives the same analysis as a written one |
+| **E. Voice** | GPT-Live in front of the same loop (ADR 0013) | a spoken question gives the same analysis as a written one: tried with GPT-Live on 2026-12-18 |
 
 The addon depends on `vela_analytics` and `purchase`. Each phase is tried on `vela_test` before
 `CommercePulse`, and updates `README.md` and the roadmap in `.claude/CLAUDE.md`.
