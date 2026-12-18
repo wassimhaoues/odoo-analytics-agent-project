@@ -298,7 +298,7 @@ def find_products(env, query=None):
     return {
         "data": {
             "query": query,
-            "total": len(templates),
+            "products_found": len(templates),    # models, not units
             "truncated": len(templates) > MAX_ROWS,
             "stock": "units, all variants together" if sees_stock else "the user may not read the stock",
             "products": [row(template) for template in shown],
@@ -309,9 +309,27 @@ def find_products(env, query=None):
 
 
 def get_product_availability(env, sku):
-    """Stock now, for one product or for each variant of a model."""
-    products = _find_products(env, sku)
+    """Stock now, for one product with its variants, or for several products with their total."""
     quantities = {"on_hand": "qty_available", "free": "free_qty", "forecast": "virtual_available"}
+    skus = list(dict.fromkeys(part.strip() for part in sku.split(",") if part.strip()))
+    if len(skus) > MAX_ROWS:
+        raise ToolError(f"at most {MAX_ROWS} SKUs per call")
+    if len(skus) > 1:
+        by_sku = {sku: _find_products(env, sku) for sku in skus}
+        products = env["product.product"].union(by_sku.values())    # each variant counted once
+        return {
+            "data": {
+                "products_counted": len(products.product_tmpl_id),
+                "total": {name: _number(sum(products.mapped(field)))
+                          for name, field in quantities.items()},
+                "products": [{
+                    "sku": sku, "product": found[0].name,
+                    **{name: _number(sum(found.mapped(field))) for name, field in quantities.items()},
+                } for sku, found in by_sku.items()],
+            },
+            "evidence": _evidence(products.product_tmpl_id),
+        }
+    products = _find_products(env, skus[0] if skus else "")
     return {
         "data": {
             "sku": sku,
@@ -454,7 +472,8 @@ TOOLS = {
         find_products, None,
         "Find products by name, brand or category, with their SKU and their stock. Use it when you "
         "have no SKU: never guess a SKU, never ask the user for one. A category can hold other kinds "
-        "of products: keep those that answer the question.",
+        "of products: keep those that answer the question. For their total in units, give their SKUs "
+        "to get_product_availability.",
         {"query": {"type": "string", "description": "One to three words in English, every word must "
                    "match: iphone 15, keyboard, lenovo. Empty: list the categories of the shop"}},
         []),
@@ -465,8 +484,11 @@ TOOLS = {
         ["order_name"]),
     "get_product_availability": (
         get_product_availability, None,
-        "Read the stock of one SKU in detail: on hand, free and forecast quantity, for each variant.",
-        {"sku": _SKU}, ["sku"]),
+        "Read the stock of one SKU in detail, for each variant; or of several SKUs, with their "
+        "total: use it when the user wants the total units of several products, with only the "
+        "products they mean.",
+        {"sku": {"type": "string", "description": _SKU["description"] + ", or several of them "
+                 "separated by commas"}}, ["sku"]),
     "get_purchase_status": (
         get_purchase_status, None,
         "Read the open purchase requests and orders of a product. Check it before a replenishment.",

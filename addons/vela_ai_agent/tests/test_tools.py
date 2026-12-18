@@ -277,6 +277,19 @@ class TestTools(TransactionCase):
         data = self._run("get_product_availability", staff, sku="VT-TEST-002-2")["data"]
         self.assertEqual(data["total"]["on_hand"], 4)
 
+
+        # Several products: the code adds, and counts each variant once
+        self.env["stock.quant"]._update_available_quantity(self.product, stock, 10)
+        data = self._run("get_product_availability", staff,
+                         sku="VT-TEST-001, VT-TEST-002, VT-TEST-002-1,")["data"]
+        self.assertEqual(data["total"]["on_hand"], 17)
+        self.assertEqual(data["products_counted"], 2)
+        self.assertEqual([p["on_hand"] for p in data["products"]], [10, 7, 3])
+        self._refused("'NOPE'", "get_product_availability", staff, sku="VT-TEST-001,NOPE")
+        self._refused("at most 50", "get_product_availability", staff,
+                      sku=",".join(f"X{i}" for i in range(51)))
+        self._refused("no product", "get_product_availability", staff, sku=" , ")
+
         self._refused("no product", "get_product_availability", staff, sku="VT-TEST")
         self._refused("no product", "get_product_availability", staff, sku="VT-TEST-00_")
         self._refused("use product:VT-TEST-002", "get_metric_window", metric_key="add_to_cart",

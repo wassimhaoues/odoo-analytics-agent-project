@@ -1,4 +1,4 @@
-# The AI analyst with the real LLM: 17 questions
+# The AI analyst with the real LLM: 20 questions
 
 - Date: 2026-12-18 · model `gpt-6.2-sol` (OpenAI Responses API, ADR 0013)
 - Data: `CommercePulse` in bridge mode, demo scenario `checkout_error_spike`, numbers from Spark
@@ -50,11 +50,25 @@ each: 10 right out of 10, question 1 with 4 tool calls. Seven new questions:
 Answer 12 gave the current time, and the number check flagged it: the prompt now asks for no time with
 a stock. Visitors are still not measured: only page views are.
 
+## Third run: totals
+The owner then asked "how many screens in total?". The agent listed each model and said it did not
+know the total: it may not calculate, and no tool added several products. `get_product_availability`
+now accepts several SKUs, and the code adds them. Three new questions:
+
+| # | Question | Expected | Result | Tool calls | Seconds |
+|---|---|---|---|---|---|
+| 18 | How many game controllers do we have in stock in total, all models together? | 268 | OK | 2 | 4.1 |
+| 19 | قداش عنا من إيكران في الستوك، التوتال متاعهم الكل؟ (Tunisian: how many screens in stock, all together?) | 59 | OK | 2 | 4.4 |
+| 20 | How many keyboards do we have in total? Keyboards only, not the mice. | 21 | OK | 2 | 4.7 |
+
+Questions 1, 6, 11, 12, 13, 14 and 17 were asked again and are still right. The code adds exactly, but
+the LLM chooses which products to count: the answer shows them as evidence.
+
 ## When the provider fails
 With a wrong key the analysis ends as failed, with "the LLM refused the request (401,
 invalid_api_key)". With no network: "the LLM cannot be reached". The key is never shown.
 
 ## Limits
-Seventeen questions on one scenario show that the agent works, not how often it is wrong. The answers
+Twenty questions on one scenario show that the agent works, not how often it is wrong. The answers
 change from one run to the next. One prompt injection was tried, typed in the question, not one
 hidden in the data.

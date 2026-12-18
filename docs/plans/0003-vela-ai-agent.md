@@ -159,7 +159,7 @@ An allow-list of Python methods. No SQL, no `eval`, no free choice of model or f
 | `get_top_products` | `since`, `until` | the 10 products most added to the cart |
 | `find_products` | `query` | products by name, brand, category or SKU: SKU, stock; the categories when nothing is found |
 | `get_sale_order` | `order_name` | date, state, lines, total; **no customer data** |
-| `get_product_availability` | `sku` | on hand, free and forecast quantity, total and per variant |
+| `get_product_availability` | `sku` (one, or several separated by commas) | on hand, free and forecast quantity, per variant; for several products, the total of all |
 | `get_purchase_status` | `sku` | open RFQs and orders, quantities, expected dates |
 | `propose_action` | `kind`, `reason`, `sku`, `quantity`, `alert_id` | id of the pending proposal |
 

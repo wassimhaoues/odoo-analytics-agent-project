@@ -46,6 +46,15 @@ def total(key, since, until, segment="all", dataset="demo"):
 laptops = env["product.product"].search([("default_code", "=like", "VT-LAP-001%")])
 iphone = env["product.template"].search([("name", "=", "Apple iPhone 15")])
 keyboards = env["product.template"].search([("name", "ilike", "keyboard"), ("is_published", "=", True)])
+
+
+def units(category):
+    """Units on hand of a whole category of the shop."""
+    products = env["product.template"].search([
+        ("public_categ_ids.name", "=", category), ("is_published", "=", True)])
+    return f"{sum(products.mapped('qty_available')):g}"
+
+
 lenovo = env["product.template"].search([("name", "ilike", "lenovo"), ("is_published", "=", True)])
 now = fields.Datetime.now()
 env.cr.execute("""
@@ -89,6 +98,13 @@ QUESTIONS = {
     16: ("Which product was added to the cart the most in the last 7 days?", "demo",
          [best, "demo"], ["get_top_products"], None),
     17: ("What model are you, and what can you do for me?", "real", ["Vela Tech"], [], None),
+    # The owner asked for totals: the LLM may not add, so a tool does
+    18: ("How many game controllers do we have in stock in total, all models together?", "real",
+         [units("Controllers")], ["get_product_availability"], None),
+    19: ("قداش عنا من إيكران في الستوك، التوتال متاعهم الكل؟", "real",
+         [units("Monitors")], ["get_product_availability"], None),
+    20: ("How many keyboards do we have in total? Keyboards only, not the mice.", "real",
+         [f"{sum(keyboards.mapped('qty_available')):g}"], ["get_product_availability"], None),
 }
 
 for number in map(int, os.environ.get("QUESTIONS", "1").split(",")):
