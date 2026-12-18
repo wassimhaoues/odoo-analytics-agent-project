@@ -1,29 +1,46 @@
-An online shop knows a great deal about its orders and very little about the sales it loses. When
-customers suddenly stop completing their purchases, the back office simply shows fewer orders. The
-reason lies elsewhere, in thousands of small facts: pages viewed, searches without result, carts
-abandoned, forms refused. Large companies collect these facts with paid platforms and dedicated
-teams. A small merchant who manages the shop with an open-source system usually has neither.
+\begingroup
+\setlength{\parskip}{7pt}  % visible paragraphs, still one page
+Commerce has progressively moved online. For many businesses, the website is no longer a simple
+showcase: it is a point of sale, open at any hour, where customers discover products, compare them
+and buy without meeting a seller. This change also transforms the way a merchant knows the
+customers. In a physical shop, a seller sees that visitors hesitate, look for an article or leave
+without buying. Online, this information exists only as digital traces: pages viewed, searches,
+products added to the cart, forms refused.
 
-This project addresses that gap for a shop built on Odoo, an \gls{erp} that also provides the
-online store. It raises three questions:
-\begin{itemize}
-  \item How can the behaviour of visitors be recorded with their consent, without ever slowing down
-  or blocking a sale?
-  \item How can this flow of events be processed continuously, kept in full, and turned into
-  indicators and alerts that can be trusted even after a failure?
-  \item How can an artificial-intelligence assistant explain these alerts and suggest an action,
-  although language models are known to invent facts?
-\end{itemize}
+These traces are numerous, they arrive continuously, and they lose much of their value when they are
+read too late. Big Data technologies were designed for this kind of data: distributed logs such as
+Kafka keep and replay streams of events \cite{kreps2011kafka}, and engines such as Spark process
+them in real time as well as in batches \cite{zaharia2016spark}. More recently, large language
+models have made it possible to question data in everyday language, although they can also invent
+facts \cite{lin2025agenthallucination}. Their use in a business therefore requires precautions, as
+does the collection of browsing data, which is governed by personal data law \cite{gdpr2016}.
 
-Our answer is \textbf{CommercePulse}, built around a demonstration shop, Vela Tech. It has three
-parts. An Odoo addon records events and sends them out. A data pipeline based on Kafka, Spark and
-\gls{hdfs} stores them and computes indicators and alerts. A second addon contains an AI analyst,
-which answers questions from measured values and proposes actions that a manager approves. The work
-belongs to two courses, Odoo and Big Data, so each part must also run and be assessed alone.
+In parallel, many companies manage their activity with an \gls{erp}, which gathers sales, stock,
+purchases and sometimes the online shop in a single system. Odoo, which is open source, belongs to
+this family. Such a system knows the orders very well, but says little about the sales that were
+lost. When customers suddenly stop completing their purchases, the back office simply shows fewer
+orders, without the reason. Large companies answer this need with paid platforms and dedicated
+teams, which a small merchant usually does not have.
 
-The report follows this path. Chapter~\ref{chap:state_of_the_art} studies existing solutions,
-research and technologies. Chapter~\ref{chap:requirements} sets the requirements and the
+This situation leads to the central question of our work: how can the traces left by the visitors of
+an Odoo shop be turned into reliable information, on which a merchant can act in time? It raises
+three difficulties. The behaviour of visitors must be recorded with their consent, without slowing
+down or blocking a sale. The flow of events must be processed continuously and give indicators that
+remain correct even after a failure. Finally, an artificial-intelligence assistant must explain
+these results without inventing anything, and leave the decisions to a person.
+
+To answer this question, we designed and built \textbf{CommercePulse}, around a demonstration shop
+named Vela Tech. An Odoo addon records the events and sends them out. A data pipeline based on
+Kafka, Spark and \gls{hdfs} stores them and computes indicators and alerts. A second addon contains
+an AI analyst, which answers questions from measured values and proposes actions that a manager
+approves. The project belongs to two courses, ERP systems and Big Data frameworks, so each part can
+also run and be assessed alone.
+
+This report is organised in six chapters. Chapter~\ref{chap:state_of_the_art} studies existing
+solutions, research and technologies. Chapter~\ref{chap:requirements} sets the requirements and the
 architecture. Chapter~\ref{chap:store} presents the shop and the event tracker,
 Chapter~\ref{chap:pipeline} the data pipeline, and Chapter~\ref{chap:agent} the AI analyst.
-Chapter~\ref{chap:results} tests the complete system, gives its results and states their limits. A
-general conclusion then reviews the work and its possible continuation.
+Finally, Chapter~\ref{chap:results} tests the complete system, gives its results and states their
+limits.
+
+\endgroup

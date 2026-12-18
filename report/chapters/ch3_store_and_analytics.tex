@@ -15,8 +15,7 @@ delivery (Section~\ref{sec:outbox}), and the local indicators and alerts
 (Section~\ref{sec:local_metrics}). It ends with the screens, the demonstration generator and the
 tests (Sections~\ref{sec:an_screens} and~\ref{sec:an_tests}).
 
-The design follows \path{docs/plans/0001-vela-analytics.md}, whose decisions are numbered D1 to
-D10, and \path{docs/adr/0010-tracker-architecture.md}.
+The design was written as a plan, and its main decisions were fixed before the code.
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \section{The demonstration shop}
@@ -29,7 +28,7 @@ Vela Tech sells technology products: computer accessories, phones and electronic
 cases, gaming, audio and smart-home devices. The catalogue has 131 published products in 385
 variants, in 6 main categories. It is not typed into Odoo: it is described by JSON files in
 \texttt{vela\_tech\_catalog}, loaded by the addon at installation and checked by a validation
-script (\path{docs/adr/0002-catalog-as-json-loader-addon.md}). Each product has a stock keeping
+script. Each product has a stock keeping
 unit (SKU), such as \texttt{VT-LAP-001}. This code is the key that joins clicks, cart additions,
 stock and purchases in the rest of the project.
 
@@ -47,8 +46,7 @@ recorded under a name that survives a change of text, language or layout.
 \label{fig:shop}
 \end{figure}
 
-The shop takes no online payment: customers pay on delivery or at pickup
-(\path{docs/adr/0009-cash-on-delivery-only.md}). This keeps real payment data out of a study
+The shop takes no online payment: customers pay on delivery or at pickup. This keeps real payment data out of a study
 project, while the order still goes through the complete Odoo process.
 
 \subsection{Two developers, one identical shop}
@@ -56,7 +54,7 @@ project, while the order still goes through the complete Odoo process.
 
 An Odoo shop is partly code and partly settings stored in its database. If a setting is changed
 in the interface by one developer, the other one never receives it. The project therefore uses
-one rule: whatever is not in git does not exist (\path{docs/adr/0004-identical-environments-from-git.md}).
+one rule: whatever is not in git does not exist.
 The addon \texttt{vela\_setup} depends on every application used and applies the shared settings;
 \path{scripts/setup.sh} builds the whole shop on a new machine; \path{scripts/update.sh} applies
 the changes of the other developer; and \path{scripts/drift.sh} compares the database with what
@@ -92,8 +90,7 @@ eight event types.
 \texttt{order\_confirmed} & server & Odoo confirms a website order \\
 \bottomrule
 \end{tabularx}
-\caption{Event types and the side that may emit them
-(\texttt{docs/plans/0001-vela-analytics.md}~§3)}
+\caption{Event types and the side that may emit them}
 \label{tab:emitters}
 \end{table}
 
@@ -205,7 +202,7 @@ No answer, or an error & \texttt{failed} & Retried with a growing delay, at most
 Still failing after 20 attempts & \texttt{dead} & A manager can retry \\
 \bottomrule
 \end{tabularx}
-\caption{States of an outbox row (\texttt{docs/plans/0001-vela-analytics.md}~§8)}
+\caption{States of an outbox row}
 \label{tab:outbox}
 \end{table}
 

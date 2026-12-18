@@ -17,9 +17,7 @@ and~\ref{sec:nonfunctional}). It then presents the global architecture
 (Section~\ref{sec:scenario}), and the main design decisions (Section~\ref{sec:decisions}).
 
 The requirements come from three academic specifications written for the project: one for the
-Odoo course (\path{docs/specs/01-odoo-addons.md}), one for the Big Data course
-(\path{docs/specs/02-big-data.md}) and one for their combination
-(\path{docs/specs/03-combined-architecture.md}). Their identifiers (FR, BD, IN, T) are kept
+Odoo course, one for the Big Data course and one for their combination. Their identifiers (FR, BD, IN, T) are kept
 so that every requirement can be traced to its source.
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
@@ -34,8 +32,7 @@ accessories), built on Odoo~20 Community. Odoo manages the transactions well: or
 customers and invoices. It does not tell the merchant how visitors move through the shop, and
 it does not explain why a sales journey goes wrong, for example when checkouts suddenly start
 to fail or when one product is suddenly in high demand. Clickstream data arrives quickly, can
-be late or duplicated, and is hard to analyse in a transactional database
-(\path{docs/specs/02-big-data.md}~§1). The merchant therefore needs three things: a record of
+be late or duplicated, and is hard to analyse in a transactional database. The merchant therefore needs three things: a record of
 what visitors do, collected only with their consent; indicators and anomalies computed
 continuously from that record; and an explanation of each anomaly, based on evidence, with a
 follow-up action that a human approves.
@@ -58,8 +55,7 @@ follow-up action that a human approves.
 \subsection{One ecosystem, two projects}
 \label{subsec:two_projects}
 
-CommercePulse is graded in two courses, and each part must also run and be assessed alone
-(\path{docs/specs/03-combined-architecture.md}~§2). Independence is therefore a design
+CommercePulse is graded in two courses, and each part must also run and be assessed alone. Independence is therefore a design
 requirement in its own right, not a convenience. Table~\ref{tab:presentations} shows the
 three ways the system can be presented.
 
@@ -75,7 +71,7 @@ Big Data course alone & The synthetic generator, Kafka, Spark, HDFS, the analyti
 Combined defence & Live Odoo events through the bridge, the pipeline, results pushed back to Odoo & Evidence flowing end to end and supporting a business decision \\
 \bottomrule
 \end{tabularx}
-\caption{The three presentations of the project (after \texttt{docs/specs/03-combined-architecture.md}~§2)}
+\caption{The three presentations of the project}
 \label{tab:presentations}
 \end{table}
 
@@ -116,7 +112,7 @@ of the graded work: \texttt{vela\_setup} (installed apps and settings), \texttt{
 folder, \path{pipeline/}, with its own containers.
 
 Out of scope, as stated by the specifications: real payment processing (the shop only offers
-cash on delivery and payment at pickup, \path{docs/adr/0009-cash-on-delivery-only.md}),
+cash on delivery and payment at pickup),
 automatic refunds or purchases, Odoo Enterprise AI features, production high availability, and
 heavier big-data tools (Hive, Airflow, HBase, a machine-learning platform).
 
@@ -145,7 +141,7 @@ FR-06 & Propose a follow-up task or a draft replenishment request that requires 
 FR-07 & Configuration, roles, audit trail and a local analytics fallback: both addons work without Kafka. & both addons \\
 \bottomrule
 \end{tabularx}
-\caption{Functional requirements of the Odoo addons (\texttt{docs/specs/01-odoo-addons.md}~§3)}
+\caption{Functional requirements of the Odoo addons}
 \label{tab:fr}
 \end{table}
 
@@ -164,14 +160,13 @@ BD-05 & A viewer or an SQL query shows the indicator and alert tables without Od
 BD-06 & A short report states event volume, latency or lag, and at least two failure tests. & benchmark report \\
 \bottomrule
 \end{tabularx}
-\caption{Acceptance criteria of the data pipeline (\texttt{docs/specs/02-big-data.md}~§8)}
+\caption{Acceptance criteria of the data pipeline}
 \label{tab:bd}
 \end{table}
 
 The pipeline must also produce four kinds of synthetic traffic: normal traffic, a checkout
 failure spike, a demand spike on one product and a spike of searches with no result. Each
-abnormal scenario must raise the matching alert, and normal traffic must not
-(\path{docs/specs/02-big-data.md}~§6).
+abnormal scenario must raise the matching alert, and normal traffic must not.
 
 \begin{table}[ht]
 \centering
@@ -188,7 +183,7 @@ IN-05 Agent grounding & An explanation includes the measured window, the compari
 IN-06 Approval & The AI cannot confirm a purchase or change stock without an authorised human review. \\
 \bottomrule
 \end{tabularx}
-\caption{Integration requirements (\texttt{docs/specs/03-combined-architecture.md}~§5)}
+\caption{Integration requirements}
 \label{tab:in}
 \end{table}
 
@@ -216,7 +211,7 @@ Scale & At least 100,000 events in tests when the hardware allows; report throug
 Reproducibility & Two developers run identical shops from git. & Images pinned by digest, all settings in \texttt{vela\_setup}, one setup script, a drift check. \\
 \bottomrule
 \end{tabularx}
-\caption{Non-functional requirements and design answers (specifications \texttt{01}~§6 and \texttt{02}~§7)}
+\caption{Non-functional requirements and design answers}
 \label{tab:nfr}
 \end{table}
 
@@ -277,7 +272,7 @@ gateway.
   \end{scope}
 \end{tikzpicture}}
 \caption{Global architecture of CommercePulse. Solid arrows carry events, dashed arrows carry
-computed results. After \texttt{docs/plans/0002-pipeline.md}~§1.}
+computed results.}
 \label{fig:architecture}
 \end{figure}
 
@@ -334,7 +329,7 @@ developer starts only the part a task needs, since the full stack is heavy for a
 \texttt{full}   & \texttt{stream} plus HDFS NameNode and DataNode, daily-job scheduler; history on HDFS & about 6.5 GB \\
 \bottomrule
 \end{tabularx}
-\caption{Pipeline profiles and planned memory budget (\texttt{docs/plans/0002-pipeline.md}~§3)}
+\caption{Pipeline profiles and planned memory budget}
 \label{tab:profiles}
 \end{table}
 
@@ -346,8 +341,7 @@ pipeline exposes its ports on the local interface only.
 \section{Contracts between the components}
 \label{sec:contracts}
 
-The two projects meet only through four contracts, written down in the repository
-(\path{.claude/rules/tracking-contract.md}) and changed only through an architecture decision
+The two projects meet only through four contracts, written down in a shared document and changed only through an architecture decision
 record. Table~\ref{tab:contracts} summarises them.
 
 \begin{table}[ht]
@@ -363,7 +357,7 @@ Results push & gateway $\rightarrow$ Odoo & Bearer token; keyed upserts of metri
 Snapshot API & analytics database $\rightarrow$ viewer, external checks & Read-only token; metric windows, alerts, freshness; no raw events, no personal data \\
 \bottomrule
 \end{tabularx}
-\caption{Contracts between the components (after \texttt{docs/specs/03-combined-architecture.md}~§3)}
+\caption{Contracts between the components}
 \label{tab:contracts}
 \end{table}
 
@@ -397,7 +391,7 @@ identifier is then given in \texttt{track} (for example \texttt{hero.cta.shop\_n
 \texttt{is\_synthetic}, \texttt{origin} & Test events are flagged; origin is \texttt{browser}, \texttt{server} or \texttt{demo}. \\
 \bottomrule
 \end{tabularx}
-\caption{Fields of the event envelope \texttt{vela.events.v1} (\texttt{.claude/rules/tracking-contract.md})}
+\caption{Fields of the event envelope \texttt{vela.events.v1}}
 \label{tab:envelope}
 \end{table}
 
@@ -423,7 +417,7 @@ windows, by more than a threshold and with a minimum sample size. Three alert ty
 checkout error spike, demand spike and zero-result search spike. Each alert keeps its measured
 value, baseline, threshold, sample size, rule and evidence, which is what the AI analyst cites.
 Event ratios are not presented as session conversion rates: the true session conversion is
-computed by the daily batch job (\path{docs/specs/02-big-data.md}~§5).
+computed by the daily batch job.
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \section{End-to-end scenario and failure modes}
@@ -432,7 +426,7 @@ computed by the daily batch job (\path{docs/specs/02-big-data.md}~§5).
 \subsection{Scenario: a checkout anomaly}
 \label{subsec:scenario}
 
-The combined defence follows one business story (\path{docs/specs/03-combined-architecture.md}~§4):
+The combined defence follows one business story:
 
 \begin{enumerate}
   \item Visitors accept optional cookies and use the shop. Odoo records their events and the
@@ -471,8 +465,7 @@ Pipeline stale & Odoo shows its local indicators and marks the pipeline as stale
 AI provider down & The dashboard and alerts stay available; only the explanations are unavailable. \\
 \bottomrule
 \end{tabularx}
-\caption{Failure modes and expected behaviour (\texttt{docs/plans/0001-vela-analytics.md}~§8,
-\texttt{docs/plans/0002-pipeline.md}~§2)}
+\caption{Failure modes and expected behaviour}
 \label{tab:failures}
 \end{table}
 
@@ -480,7 +473,7 @@ AI provider down & The dashboard and alerts stay available; only the explanation
 \section{Main design decisions}
 \label{sec:decisions}
 
-Each structural choice is recorded as an architecture decision record in \path{docs/adr/},
+Each structural choice is recorded as an architecture decision record (ADR),
 with its context, consequences and the alternatives that were rejected.
 Table~\ref{tab:decisions} summarises those that shape the architecture.
 
@@ -500,14 +493,14 @@ Table~\ref{tab:decisions} summarises those that shape the architecture.
 \texttt{0013} & OpenAI through its Python package, in an Odoo image built by the project; voice in front of the same loop. & Letting the provider run the loop: outside our limits and our trace. \\
 \bottomrule
 \end{tabularx}
-\caption{Architecture decisions (\texttt{docs/adr/})}
+\caption{Architecture decisions}
 \label{tab:decisions}
 \end{table}
 
 One decision departs from the specification on purpose. The combined specification describes
 Odoo \emph{pulling} a snapshot from the analytics API. The design \emph{pushes} the results to
-Odoo instead, through an authenticated route of \texttt{vela\_analytics}
-(\path{docs/plans/0002-pipeline.md}, decision P4). The push reuses the outbox pattern in the
+Odoo instead, through an authenticated route of
+\texttt{vela\_analytics}. The push reuses the outbox pattern in the
 other direction: the pipeline keeps a cursor, retries with backoff, and Odoo never waits on the
 pipeline. The read-only snapshot API is kept for the viewer and for checks without Odoo, so the
 contract of the specification is still available.

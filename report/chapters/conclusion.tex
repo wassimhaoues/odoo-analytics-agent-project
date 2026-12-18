@@ -1,47 +1,41 @@
-This project set out to show what happens in an online shop before the order, to detect when
-something goes wrong, and to help the merchant react. CommercePulse does this from end to end on
-an Odoo shop. Visits are recorded with consent, sales facts come only from the server, Spark
-turns the events into indicators and alerts, and an AI analyst explains them with their numbers
-and proposes an action that a manager approves.
+\begingroup
+\setlength{\parskip}{7pt}  % visible paragraphs, still one page
+This project started from a simple observation: a merchant who manages an online shop with an
+\gls{erp} knows the orders, but not the sales that were lost, nor the reason. Our objective was to
+turn the traces left by the visitors of an Odoo shop into reliable information, on which the merchant
+can act in time. To reach it, we studied the existing solutions and technologies, defined the
+requirements and the architecture, then built and tested CommercePulse, a system that goes from
+the visit of a customer to the proposal of an action.
 
-The three questions of the introduction received the following answers.
+The three difficulties stated in the introduction each received an answer. First, visits are recorded
+with consent, and each event is stored with the business operation, then sent later by a separate job.
+When Kafka was stopped, the shop kept working and the waiting events were delivered afterwards.
+Second, every event has an identifier and every computation can be repeated. When Spark was killed
+under load, the counts remained exact, and when it was stopped for longer, Odoo went back to its own
+indicators and said so. Third, the language model neither calculates nor decides: tested functions
+give it the numbers, and people approve its proposals. It answered correctly the 17 questions of the
+final evaluation, which is encouraging but is not a guarantee. This is why the evidence always
+accompanies the answer.
 
-\textbf{Recording without harming the sale.} Each event is written with the business operation and
-sent later by a separate job. When Kafka was stopped, the shop kept working and the waiting events were
-delivered afterwards.
+Beyond the technical result, this work taught us lessons that apply to other projects. Contracts
+matter more than tools: one event format, checked by the same code on both sides, let two people build
+two halves that fitted together. The independence of the parts has a cost, since some rules exist
+twice, but it also gave the system its best safety net, the local indicators. Finally, the analyst
+passed all the questions written during its development, then stumbled on the first free
+conversation with a user. Testing with real people should have come earlier.
 
-\textbf{Processing that can be trusted.} Every event has an identifier, every result has a key,
-and each computation can be repeated. When Spark was killed under load, the counts remained exact.
-When it was stopped for longer, Odoo went back to its own indicators and said so.
+These results must be read with their limits. The system was tested on one laptop, mostly with
+generated traffic and with a small number of real visits. The Odoo tests are still run by hand and
+not by the continuous integration. With the real model, the analyst depends on a paid external
+service, to which questions and aggregated figures are sent.
 
-\textbf{An assistant that does not invent.} The model neither calculates nor decides. Tested
-functions give it the numbers, and people approve its proposals. The 17 questions of the final
-evaluation were answered correctly. This is encouraging and not a guarantee, which is why the
-evidence always accompanies the answer.
+These limits open several perspectives. In the short term, the shop could receive real visitors, so
+that the alert thresholds are adjusted to what is observed, and the screens could show distinct
+visitors and session conversion in addition to page views. Once enough history exists, the fixed rules
+could be compared with statistical methods that take the hour and the day into account. The analyst
+could be evaluated on more scenarios, including instructions hidden in the data, and compared with a
+model that runs on the merchant's own machine. In the longer term, running the pipeline on several
+machines, with copies of the data, would measure how it scales. CommercePulse could then move from a
+demonstration to a tool that a small merchant could use every day.
 
-\section*{What we learnt}
-
-Three lessons go beyond this project. Contracts matter more than tools: one event format, checked
-by the same code on both sides, let two people build two halves that fitted together. Independence
-has a cost, since some rules exist twice, but it also gave the system its best safety net, the
-local indicators. Finally, the agent passed all the questions written during its development and then
-stumbled on the first free conversation with a user. Testing with real people should have come
-earlier.
-
-\section*{Limits and perspectives}
-
-The system was tested with generated traffic, on one laptop, and with a small number of real
-visits. The continuous integration does not yet run the Odoo tests. With the real model, the AI
-analyst depends on a paid external service, to which questions and aggregated figures are sent.
-
-The work could continue in several directions:
-\begin{itemize}
-  \item open the shop to real visitors, and adjust the alert thresholds to what is observed;
-  \item count distinct visitors and real session conversion in the screens, and not only page
-  views;
-  \item compare the fixed rules with statistical methods that take the hour and the day into
-  account, once enough history exists;
-  \item evaluate the analyst on more scenarios, with hidden instructions in the data, and compare
-  it with a model that runs on the merchant's own machine;
-  \item run the pipeline on several machines, with copies of the data, to measure how it scales.
-\end{itemize}
+\endgroup
