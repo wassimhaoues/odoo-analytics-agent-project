@@ -1,1 +1,47 @@
-\todo{conclusion and perspectives (written last)}
+This project set out to show what happens in an online shop before the order, to detect when
+something goes wrong, and to help the merchant react. CommercePulse does this from end to end on
+an Odoo shop. Visits are recorded with consent, sales facts come only from the server, Spark
+turns the events into indicators and alerts, and an AI analyst explains them with their numbers
+and proposes an action that a manager approves.
+
+The three questions of the introduction received the following answers.
+
+\textbf{Recording without harming the sale.} Each event is written with the business operation and
+sent later by a separate job. When Kafka was stopped, the shop kept working and the waiting events were
+delivered afterwards.
+
+\textbf{Processing that can be trusted.} Every event has an identifier, every result has a key,
+and each computation can be repeated. When Spark was killed under load, the counts remained exact.
+When it was stopped for longer, Odoo went back to its own indicators and said so.
+
+\textbf{An assistant that does not invent.} The model neither calculates nor decides. Tested
+functions give it the numbers, and people approve its proposals. The 17 questions of the final
+evaluation were answered correctly. This is encouraging and not a guarantee, which is why the
+evidence always accompanies the answer.
+
+\section*{What we learnt}
+
+Three lessons go beyond this project. Contracts matter more than tools: one event format, checked
+by the same code on both sides, let two people build two halves that fitted together. Independence
+has a cost, since some rules exist twice, but it also gave the system its best safety net, the
+local indicators. Finally, the agent passed all the questions written during its development and then
+stumbled on the first free conversation with a user. Testing with real people should have come
+earlier.
+
+\section*{Limits and perspectives}
+
+The system was tested with generated traffic, on one laptop, and with a small number of real
+visits. The continuous integration does not yet run the Odoo tests. With the real model, the AI
+analyst depends on a paid external service, to which questions and aggregated figures are sent.
+
+The work could continue in several directions:
+\begin{itemize}
+  \item open the shop to real visitors, and adjust the alert thresholds to what is observed;
+  \item count distinct visitors and real session conversion in the screens, and not only page
+  views;
+  \item compare the fixed rules with statistical methods that take the hour and the day into
+  account, once enough history exists;
+  \item evaluate the analyst on more scenarios, with hidden instructions in the data, and compare
+  it with a model that runs on the merchant's own machine;
+  \item run the pipeline on several machines, with copies of the data, to measure how it scales.
+\end{itemize}

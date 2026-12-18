@@ -1,0 +1,310 @@
+% Chapter 3: the shop and vela_analytics (roadmap steps 1 and 2).
+% Sources: docs/plans/0001-vela-analytics.md (decisions D1-D10), ADR 0002, 0004, 0005, 0009, 0010,
+% .claude/rules/tracking-contract.md, addons/vela_analytics/ (code and tests).
+% Every value is listed in report/evidence.md.
+
+\section*{Introduction}
+\addcontentsline{toc}{section}{Introduction}
+
+This chapter presents the first two parts of CommercePulse: the demonstration shop and
+\texttt{vela\_analytics}, the addon that records what happens in it. It first describes the shop
+and the way two developers keep identical copies of it (Section~\ref{sec:shop}). It then follows
+an event inside Odoo: its capture and the trust given to its source
+(Section~\ref{sec:capture}), consent and identity (Section~\ref{sec:consent}), storage and
+delivery (Section~\ref{sec:outbox}), and the local indicators and alerts
+(Section~\ref{sec:local_metrics}). It ends with the screens, the demonstration generator and the
+tests (Sections~\ref{sec:an_screens} and~\ref{sec:an_tests}).
+
+The design follows \path{docs/plans/0001-vela-analytics.md}, whose decisions are numbered D1 to
+D10, and \path{docs/adr/0010-tracker-architecture.md}.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{The demonstration shop}
+\label{sec:shop}
+
+\subsection{Catalogue, theme and sales settings}
+\label{subsec:catalogue}
+
+Vela Tech sells technology products: computer accessories, phones and electronics, bags and
+cases, gaming, audio and smart-home devices. The catalogue has 131 published products in 385
+variants, in 6 main categories. It is not typed into Odoo: it is described by JSON files in
+\texttt{vela\_tech\_catalog}, loaded by the addon at installation and checked by a validation
+script (\path{docs/adr/0002-catalog-as-json-loader-addon.md}). Each product has a stock keeping
+unit (SKU), such as \texttt{VT-LAP-001}. This code is the key that joins clicks, cart additions,
+stock and purchases in the rest of the project.
+
+The visual identity is in \texttt{vela\_theme}: colours, self-hosted fonts, page templates, dark
+mode and animations, all written as code (Figure~\ref{fig:shop}). The theme also prepares the
+measurement: every element a visitor can use carries a stable identifier in a
+\texttt{data-track} attribute, for example \texttt{header.cart.open}. A click is therefore
+recorded under a name that survives a change of text, language or layout.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.92\textwidth]{shop_page.png}
+\caption{The Vela Tech shop, with the theme of \texttt{vela\_theme} and the catalogue of
+\texttt{vela\_tech\_catalog}}
+\label{fig:shop}
+\end{figure}
+
+The shop takes no online payment: customers pay on delivery or at pickup
+(\path{docs/adr/0009-cash-on-delivery-only.md}). This keeps real payment data out of a study
+project, while the order still goes through the complete Odoo process.
+
+\subsection{Two developers, one identical shop}
+\label{subsec:identical}
+
+An Odoo shop is partly code and partly settings stored in its database. If a setting is changed
+in the interface by one developer, the other one never receives it. The project therefore uses
+one rule: whatever is not in git does not exist (\path{docs/adr/0004-identical-environments-from-git.md}).
+The addon \texttt{vela\_setup} depends on every application used and applies the shared settings;
+\path{scripts/setup.sh} builds the whole shop on a new machine; \path{scripts/update.sh} applies
+the changes of the other developer; and \path{scripts/drift.sh} compares the database with what
+git declares. The continuous integration rebuilds the shop from an empty database for each pull
+request, which is the strongest proof that nothing is missing.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Event capture}
+\label{sec:capture}
+
+\subsection{Who may say what}
+\label{subsec:trust}
+
+A browser is under the control of the visitor. Anything it sends can be forged, so an order
+announced by a browser proves nothing. The first design question was thus not \emph{what} to
+record but \emph{who} is allowed to state it. Table~\ref{tab:emitters} gives the answer for the
+eight event types.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Event} & \textbf{Emitted by} & \textbf{When} \\
+\midrule
+\texttt{page\_view} & browser & a page is loaded \\
+\texttt{product\_view} & browser & a product page is loaded \\
+\texttt{click} & browser & an element with a \texttt{data-track} identifier is used \\
+\texttt{checkout\_started} & browser & first checkout page of the visit \\
+\texttt{checkout\_error} & browser, server & the form is refused in the browser; or the server refuses the address, the stock or the payment \\
+\texttt{search} & server & a search is answered; only the number of results is kept \\
+\texttt{add\_to\_cart} & server & the cart has really changed \\
+\texttt{order\_confirmed} & server & Odoo confirms a website order \\
+\bottomrule
+\end{tabularx}
+\caption{Event types and the side that may emit them
+(\texttt{docs/plans/0001-vela-analytics.md}~§3)}
+\label{tab:emitters}
+\end{table}
+
+The intake route refuses the three server events when they come from a browser. This is how
+FR-02 and IN-02 are met: \texttt{order\_confirmed} exists only if the confirmation method of the
+Odoo order has run. Its identifier is derived from the order name, so confirming the same order
+twice cannot create two events.
+
+\subsection{From the page to the intake route}
+\label{subsec:intake}
+
+Figure~\ref{fig:capture} shows the path of an event. In the page, a script groups the events and
+sends them every 5 seconds, or as soon as 20 are waiting, with the browser's
+\texttt{sendBeacon} function, which does not delay the navigation. On the server, the route
+\texttt{/vela/analytics/events} accepts at most 50 events and 32 KB per request. It checks the
+consent cookie, the names and types of all fields, the list of event types, the format of
+identifiers and codes, and a limit of 120 events per minute per session. An unknown field is a
+reason to refuse the event, not something to ignore: the contract stays exact on both sides.
+
+The server then adds what the browser must not decide: the website, the device type, the time of
+reception and the pseudonymous visitor. Whatever happens, the route answers with an empty
+success code (HTTP 204). A tracking problem must never become an error on the customer's screen.
+
+\begin{figure}[ht]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  font=\small,
+  box/.style={draw, rounded corners=2pt, align=center, minimum height=1.1cm, text width=3.1cm, fill=white},
+  web/.style={box, fill=blue!6},
+  odoo/.style={box, fill=violet!8},
+  store/.style={box, fill=gray!12},
+  flow/.style={-{Latex[length=2.2mm]}, thick},
+  lbl/.style={font=\scriptsize, align=center, fill=white, inner sep=1pt}
+]
+  \node[web]   (page)  at (0,0)      {Shop page\\\scriptsize \texttt{tracker.js}: holds events until consent};
+  \node[odoo]  (route) at (5.2,0)    {Intake route\\\scriptsize consent, format, rate limit};
+  \node[odoo]  (hooks) at (5.2,-2.6) {Server hooks\\\scriptsize search, cart, checkout error, order};
+  \node[store] (event) at (10.4,0)   {Event\\\scriptsize \texttt{vela.analytics.event}};
+  \node[store] (outbox) at (10.4,-2.6){Outbox\\\scriptsize \texttt{vela.analytics.outbox}};
+  \node[odoo]  (metric) at (15.6,0)  {Local indicators\\and alerts\\\scriptsize every 5 minutes};
+  \node[web]   (gate) at (15.6,-2.6) {Gateway, Kafka\\\scriptsize Chapter~\ref{chap:pipeline}};
+  \draw[flow] (page) -- node[lbl, above=2pt] {batches} (route);
+  \draw[flow] (route) -- (event);
+  \draw[flow] (hooks.east) -- (event.south west);
+  \draw[flow] (event) -- node[lbl] {same\\transaction} (outbox);
+  \draw[flow] (event) -- (metric);
+  \draw[flow] (outbox) -- node[lbl, above=2pt] {every minute} (gate);
+\end{tikzpicture}}
+\caption{Path of an event inside Odoo. Blue: outside Odoo; violet: code of
+\texttt{vela\_analytics}; grey: stored records}
+\label{fig:capture}
+\end{figure}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Consent and identity}
+\label{sec:consent}
+
+Odoo's own cookie bar is the only source of consent. The script reads it, and the server reads it
+again on each request, since a claim of the browser alone is not enough. Before the visitor
+answers, events wait in the memory of the page, at most 20 of them. If the visitor accepts on
+that page they are sent; if the visitor refuses or leaves, they are lost. Nothing is recorded
+first and ``cleaned'' later.
+
+One event is an exception, and its content is reduced for that reason. A confirmed order is a
+business fact that the merchant has to keep anyway, so \texttt{order\_confirmed} is recorded
+without consent, but with neither session nor visitor identifier.
+
+With consent, two identifiers are used:
+\begin{itemize}
+  \item the \textbf{session} is a random number kept in an optional cookie, renewed after 30
+  minutes of inactivity;
+  \item the \textbf{visitor} is the keyed hash (HMAC-SHA256) of Odoo's visitor token, shortened to
+  16 characters. The key is created at random in each database. The real token never leaves Odoo,
+  and the browser never sends a visitor identifier.
+\end{itemize}
+
+Events hold no name, address, e-mail or typed text. The text of a search is not stored, only its
+number of results; a page is stored without its parameters, and a referring site as its host name
+only. Raw events are deleted after 90 days, as the privacy page of the shop promises. This design
+has a price: visitors who refuse are invisible, and so are the first pages of visitors who never
+answer. The indicators describe consenting visitors, not all of them.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Storage and delivery: the outbox}
+\label{sec:outbox}
+
+Sending an event to Kafka during an order would tie the sale to the health of the pipeline.
+Sending it afterwards from memory could lose it. The transactional outbox pattern avoids
+both~\cite{richardson2018outbox}: the event and an outbox row are written in the same database
+transaction as the business operation. Either all of them exist or none does.
+
+A background job runs every minute, takes up to 500 waiting rows and posts them to the gateway.
+Table~\ref{tab:outbox} lists what can happen next. The job locks the rows it takes, so two
+workers never send the same one. If a request succeeded but its answer was lost, the batch is sent
+again: delivery is ``at least once'', and Spark removes the duplicates with the event identifier
+(Chapter~\ref{chap:pipeline}).
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{4.4cm}>{\raggedright\arraybackslash}p{2.2cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Answer of the gateway} & \textbf{State} & \textbf{Next step} \\
+\midrule
+Accepted, or already known & \texttt{sent} & The row is deleted after 7 days \\
+Refused, with a reason & \texttt{dead} & Visible with its error; a manager can retry \\
+No answer, or an error & \texttt{failed} & Retried with a growing delay, at most 60 minutes \\
+Still failing after 20 attempts & \texttt{dead} & A manager can retry \\
+\bottomrule
+\end{tabularx}
+\caption{States of an outbox row (\texttt{docs/plans/0001-vela-analytics.md}~§8)}
+\label{tab:outbox}
+\end{table}
+
+One environment variable chooses between two modes. In \texttt{local} mode, the default, nothing
+is sent and the addon needs no other service: this is the Odoo course presentation. In
+\texttt{bridge} mode, events go to the gateway and the results of Spark come back. The address and
+the token of the gateway are read from the environment and never stored in the database, so a
+backup does not contain them.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Local indicators and alerts}
+\label{sec:local_metrics}
+
+Every five minutes, a job counts the events of the last closed 5-minute windows. It also computes
+the last 3 windows again, because some events arrive late. An indicator is identified by its key,
+window, segment, source and dataset, so computing it twice replaces the row instead of adding one.
+
+Alerts come from fixed rules rather than from a learned model. A shop that has just opened has no
+labelled history to learn from (Section~\ref{subsec:research_limits}), and a merchant can check a
+rule by hand. Table~\ref{tab:rules} gives the three rules. Each one asks for a minimum volume:
+one failed checkout out of two is a rate of 50\%, but not a crisis.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{5.0cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{3.0cm}@{}}
+\toprule
+\textbf{Alert} & \textbf{Condition} & \textbf{Minimum volume} \\
+\midrule
+\texttt{checkout\_error\_spike} & error ratio $\geq$ 2 $\times$ its baseline & 5 errors and 20 checkouts \\
+\texttt{demand\_spike} & cart additions of a product $\geq$ mean + 3 standard deviations & 10 additions \\
+\texttt{zero\_result\_search\_spike} & searches without result $\geq$ 3 $\times$ the baseline & 10 searches \\
+\bottomrule
+\end{tabularx}
+\caption{Alert rules. The baseline is computed on the 12 previous windows, that is one hour
+(\texttt{addons/vela\_analytics/services/metrics.py})}
+\label{tab:rules}
+\end{table}
+
+An alert stores its measured value, its baseline, its threshold, the number of cases and the rule
+in words. The AI analyst of Chapter~\ref{chap:agent} relies on this: it can explain an alert
+without computing anything.
+
+The same rules run in Spark. Two versions of one rule can drift apart, so the file of rules is
+identical in both places, and a test feeds the same events to both computations and compares the
+results. A single function, \texttt{\_snapshot}, then chooses which source to read: the pipeline
+while it is alive, Odoo's own numbers otherwise. All screens and the AI analyst use this function
+and therefore show the same numbers.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Screens, roles and demonstration data}
+\label{sec:an_screens}
+
+The menu \emph{CommercePulse} groups the Event Monitor (Figure~\ref{fig:event_monitor}), the
+outbox with its errors, the indicators, the alerts and the settings. Two groups of users exist.
+An \emph{analytics user} reads the data and acknowledges alerts. An \emph{analytics manager} can
+also change the thresholds, retry a delivery and generate demonstration data. Public visitors
+have no access to any of these records.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{demo_07a_events.png}
+\caption{Event Monitor during a real visit of the shop (2026-12-18). The cart addition was
+emitted by the server; the click that caused it, by the browser}
+\label{fig:event_monitor}
+\end{figure}
+
+A study shop has few visitors, and waiting for a real crisis is not a test plan. A generator
+therefore creates realistic visits for four scenarios: normal traffic, a checkout failure spike, a
+demand spike on one product and a spike of searches without result. Generated events carry a
+synthetic flag. Each indicator and alert then belongs to one of two datasets, \texttt{real} or
+\texttt{demo}, and no screen adds them together.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Tests}
+\label{sec:an_tests}
+
+The addon has 52 automated tests. Besides the ordinary cases, they check what would be most
+harmful if it broke:
+\begin{itemize}
+  \item without consent, neither the browser nor the server records behaviour;
+  \item an \texttt{order\_confirmed} sent by a browser is refused, and confirming an order twice
+  gives one event;
+  \item when the gateway is down, the order is confirmed without any network call, the rows wait
+  with a growing delay, and they leave when the gateway is back;
+  \item a body that is too large, a batch that is too long, an unknown field or a robot are
+  dropped while the shop keeps working;
+  \item the envelope and the rules give the same results in Odoo and in the pipeline.
+\end{itemize}
+
+\paragraph{Limits.} The request limit is kept in the memory of each server process, so it is
+approximate when several processes run. Some advertising blockers refuse addresses that contain
+the word \emph{analytics}; the events of these visitors are lost. Finally, the indicators count
+page views and not visitors: the number of distinct visitors is not measured.
+
+\section*{Conclusion}
+\addcontentsline{toc}{section}{Conclusion}
+
+\texttt{vela\_analytics} turns visits into events that can be trusted: consent is checked by the
+server, sales facts come only from Odoo, and no failure of the analytics reaches the customer. It
+also computes its own indicators and alerts, so the Odoo part works alone. The next chapter
+follows the same events into Kafka, Spark and HDFS.

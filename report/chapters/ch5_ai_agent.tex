@@ -1,0 +1,292 @@
+% Chapter 5: the AI analyst, vela_ai_agent (roadmap step 4).
+% Sources: docs/plans/0003-vela-ai-agent.md (decisions D1-D8), ADR 0012, ADR 0013,
+% addons/vela_ai_agent/ (code and tests), docs/reports/ai-agent-*.md.
+% Every value is listed in report/evidence.md.
+
+\section*{Introduction}
+\addcontentsline{toc}{section}{Introduction}
+
+The previous chapters produce indicators and alerts. They tell the merchant \emph{that} something
+is wrong; someone still has to open several screens to understand \emph{what} and to decide what
+to do. This chapter presents \texttt{vela\_ai\_agent}, the addon that answers questions about the
+shop and proposes actions. It first states the two principles of the design
+(Section~\ref{sec:ai_principles}). It then describes the agent loop (Section~\ref{sec:ai_loop}),
+the tools (Section~\ref{sec:ai_tools}), the checks on the answer (Section~\ref{sec:ai_evidence}),
+the approval of actions (Section~\ref{sec:ai_approval}), the language model
+(Section~\ref{sec:ai_llm}), the voice (Section~\ref{sec:ai_voice}) and the screens
+(Section~\ref{sec:ai_screens}). Security comes last (Section~\ref{sec:ai_security}).
+
+The design follows \path{docs/plans/0003-vela-ai-agent.md}, whose decisions are numbered D1 to D8,
+and the records \path{docs/adr/0012-ai-agent-architecture.md} and
+\path{docs/adr/0013-openai-sdk-and-gpt-live.md}.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Two principles}
+\label{sec:ai_principles}
+
+A \gls{llm} produces plausible text. It does not query a database, and nothing in its output
+distinguishes a measured number from an invented one. Agents built on such models also choose wrong
+tools or misread their results~\cite{lin2025agenthallucination}. The design starts from this
+weakness and applies two principles:
+
+\begin{enumerate}
+  \item \textbf{The code calculates, the model explains.} Every number comes from a function that
+  we wrote and tested. The model chooses which function to call and puts the result into words.
+  \item \textbf{The agent proposes, a person decides.} The model never changes a business record.
+  Its only written output is a proposal that waits for a manager.
+\end{enumerate}
+
+The consequence is that the worst result of a wrong answer is a bad explanation, next to evidence
+that contradicts it, or a proposal that a manager rejects.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{The agent loop}
+\label{sec:ai_loop}
+
+The agent follows the ``reason and act'' scheme, in which a model alternates between thinking and
+calling tools~\cite{yao2023react}. Figure~\ref{fig:ai_loop} shows one question. The user asks it
+and chooses the dataset, real or demonstration. The server sends the model the instructions, the
+question and the list of tools. When the model asks for a tool, our code checks the name and the
+arguments, runs the function with the rights of the user, records the call and returns the result.
+This continues until the model answers in words.
+
+\begin{figure}[ht]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  font=\small,
+  box/.style={draw, rounded corners=2pt, align=center, minimum height=1.1cm, text width=3.2cm, fill=white},
+  odoo/.style={box, fill=violet!8},
+  ext/.style={box, fill=blue!6},
+  store/.style={box, fill=gray!12},
+  human/.style={box, fill=orange!14},
+  flow/.style={-{Latex[length=2.2mm]}, thick},
+  lbl/.style={font=\scriptsize, align=center, fill=white, inner sep=1pt}
+]
+  \node[human] (user) at (0,0)       {User\\\scriptsize question, written or spoken};
+  \node[odoo]  (loop) at (5.4,0)     {Agent loop\\\scriptsize limits, trace, number check};
+  \node[ext]   (llm)  at (5.4,2.6)   {Language model\\\scriptsize chooses a tool or answers};
+  \node[odoo]  (tools) at (10.8,0)   {Tools\\\scriptsize allow-list, checked arguments};
+  \node[store] (data) at (16.2,1.5)  {Indicators, alerts\\\scriptsize \texttt{\_snapshot}};
+  \node[store] (erp)  at (16.2,-0.6) {Products, stock,\\orders, purchases};
+  \node[store] (analysis) at (5.4,-2.8) {Analysis\\\scriptsize answer, evidence, trace};
+  \node[store] (proposal) at (10.8,-2.8) {Proposal\\\scriptsize pending};
+  \node[human] (manager) at (16.2,-2.8) {Manager\\\scriptsize approves or rejects};
+  \draw[flow] (user) -- (loop);
+  \draw[flow, {Latex[length=2.2mm]}-{Latex[length=2.2mm]}] (loop) -- node[lbl] {at most 8 tool calls,\\60 seconds} (llm);
+  \draw[flow, {Latex[length=2.2mm]}-{Latex[length=2.2mm]}] (loop) -- (tools);
+  \draw[flow] (data.west) -- (tools.north east);
+  \draw[flow] (erp.west) -- (tools.east);
+  \draw[flow] (loop) -- (analysis);
+  \draw[flow] (tools) -- node[lbl] {only write} (proposal);
+  \draw[flow] (proposal) -- (manager);
+\end{tikzpicture}}
+\caption{One question to the AI analyst. Violet: our code in the Odoo server; blue: the external
+model; grey: Odoo records; orange: people}
+\label{fig:ai_loop}
+\end{figure}
+
+\textbf{Where it runs.} The loop runs in the Odoo server and not in the browser. The key of the
+provider stays on the server, and the user cannot forge the record of the calls.
+
+\textbf{No framework.} The loop is short and it is our own. Frameworks such as LangChain bring
+several agents and document search, which are not needed here, and would hide the part of the
+system that a reader most needs to check.
+
+\textbf{Limits.} A model can repeat the same call for ever, and each turn costs time and money. A
+question is stopped after 8 tool calls or 60 seconds, and saved as failed with its partial trace.
+The first limit was 6 calls; real questions about an alert reached it, so it was raised
+(Chapter~\ref{chap:results}).
+
+\textbf{Errors.} A wrong tool name, a bad argument or a missing access right goes back to the
+model as the result of its call, so that it can correct itself or say that it cannot answer. A
+failure of the provider ends the analysis with a clear message. Neither affects the shop.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{The tools}
+\label{sec:ai_tools}
+
+The model can call eight functions and nothing else (Table~\ref{tab:ai_tools}). It cannot write
+a query, choose an Odoo model or run code.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{4.9cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Tool} & \textbf{Returns} \\
+\midrule
+\texttt{get\_metric\_window} & One indicator over a period: total, peak, source, freshness, and the detail by 5-minute window or by day \\
+\texttt{list\_anomalies} & The alerts of a period, with measured value, normal value, threshold and number of cases \\
+\texttt{get\_top\_products} & The 10 products most added to the cart \\
+\texttt{find\_products} & Products by name, brand or category, with their code and stock \\
+\texttt{get\_product\_availability} & Stock of one product, for each variant \\
+\texttt{get\_sale\_order} & Date, state, lines and total of an order, without the customer \\
+\texttt{get\_purchase\_status} & What is already being bought from the vendors \\
+\texttt{propose\_action} & Creates one pending proposal: the only tool that writes \\
+\bottomrule
+\end{tabularx}
+\caption{Tools of the AI analyst (\texttt{addons/vela\_ai\_agent/services/tools.py})}
+\label{tab:ai_tools}
+\end{table}
+
+The same rules apply to all of them:
+\begin{itemize}
+  \item \textbf{The rights are those of the user.} Orders, stock and purchases are read with these rights only. A user
+  without access to purchases gets ``access denied'', and so does the model.
+  \item \textbf{Arguments are checked}: type, allowed values, at most 31 days and 50 rows per
+  call. A result that was cut says so.
+  \item \textbf{Values are ready to quote.} A tool returns \texttt{"50.0\%"} and not
+  \texttt{0.5}: the model has nothing to convert. Totals of ratios are computed from the counts,
+  not as an average of averages.
+  \item \textbf{Nothing measured is not zero.} A period without data returns an empty value and
+  the date of the first measure, so that the model can say that it does not know.
+  \item \textbf{The user fixes the dataset.} The model cannot mix real and demonstration numbers.
+\end{itemize}
+
+Two of these tools came from use, not from the plan. In the first spoken test, the owner asked for
+``all the keyboards'' and ``the iPhone~15''. The agent could only search by product code, and it
+asked for one. People name products, they do not recite codes: \texttt{find\_products} was added
+for this reason.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{An answer with its evidence}
+\label{sec:ai_evidence}
+
+Each question is saved as an \emph{analysis}. Besides the answer it keeps the trace of the calls,
+with their arguments, results and duration; the records used, shown as links; the source and the
+freshness of the numbers; and the model that answered. Nobody can create or change an analysis
+from the interface, so it also serves as the audit trail required by FR-07.
+
+Before the answer is shown, the server looks for each of its numbers in the question and in the
+results of the tools. A number that is not found is listed in a warning above the answer. This
+check is simple and has known limits: a correct number used in the wrong sentence passes. It is a
+warning for the reader, not a proof. Figure~\ref{fig:ai_answer} shows an answer. It gives the
+window, the measured value, the normal value and the counts, and says openly that the indicators do
+not reveal the cause.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.75\textwidth]{demo_05c_openai.png}
+\caption{Answer of the AI analyst to a question about an alert (demonstration data computed by
+Spark, 2026-12-18), with its proposal, its evidence and its source}
+\label{fig:ai_answer}
+\end{figure}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Proposals and human approval}
+\label{sec:ai_approval}
+
+The agent can make one proposal per question, of two kinds: a \emph{follow-up}, which becomes an
+Odoo activity, or a \emph{replenishment}, which becomes a draft request for quotation to the
+vendor. The proposal waits in an approval queue. A manager reads the reason and the evidence,
+corrects the quantity if needed, and approves or rejects it (Figure~\ref{fig:ai_approval}).
+
+After an approval, our code creates the record, not the model, and it does so with the rights of
+the manager. A manager without purchase rights therefore cannot create a purchase through the
+agent. The request stays a draft: the addon contains no call that confirms a purchase, so the order
+to the vendor remains a separate human action (IN-06). The state is checked on the server and the
+record is locked, so approving twice creates one document.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{demo_06a_approved.png}
+\caption{An approved proposal: the reason, the alert, the reviewer, the outcome and, on the right,
+the history kept by Odoo (answer written by the scripted mock)}
+\label{fig:ai_approval}
+\end{figure}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{The language model}
+\label{sec:ai_llm}
+
+The loop does not know which model it talks to. It uses one function that receives messages and
+tools and returns a text or a list of calls. Two versions exist.
+
+The \textbf{mock} is the default. It follows a script written in advance, but the tools it calls
+are the real ones, so the numbers in its answers come from the database. It needs no key and no
+network, and gives the same result each time: this is what automated tests require. It also
+protects the demonstration from a network failure. The screen shows clearly when it is in use.
+
+The \textbf{real model} is \texttt{gpt-6.2-sol} from OpenAI, called through the official Python
+package. This changed a first decision, which was to write the calls by hand and keep the official
+Odoo image. The project now builds its own image: the official one, pinned, plus this package and
+its dependencies, locked with their checksums. The exchange was judged worth it, because the voice
+interface would have required much more code by hand. The service is asked not to store the
+conversations.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Talking to the analyst}
+\label{sec:ai_voice}
+
+Voice was optional and came last. The risk was to build a second agent, with its own rules, next
+to the first. This was avoided by separating the voice from the reasoning. A voice model,
+\texttt{gpt-live-1.2}, listens and speaks. When the user asks something about the shop, it hands
+the question over, and the transcribed text goes through the same function as a written question:
+same tools, rights, limits, checks and trace. The voice model then says the answer.
+
+The sound goes directly from the browser to the provider. The Odoo server only opens the session,
+so the key never reaches the browser. A question can refer to the one before: ``and on mobile?''
+is understood. The written answer and its evidence appear on the screen during the conversation
+(Figure~\ref{fig:ai_voice}).
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.64\textwidth]{demo_10_voice.png}
+\caption{A spoken conversation: the live transcript in blue, the written answers with their
+evidence below (test database, demonstration data, indicators computed by Odoo)}
+\label{fig:ai_voice}
+\end{figure}
+
+Two limits must be known. The voice model rephrases the answer, and nothing checks what it says:
+the screen states that the written answer is the one to trust. And a proposal cannot be approved
+by voice: a manager still has to use the button.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{The dashboard}
+\label{sec:ai_screens}
+
+The Overview (FR-04, Figure~\ref{fig:overview}) shows the indicators over the last 1, 6 or 24
+hours, for all traffic or one segment, with the open alerts and the products most added to the
+cart. The error rate is always given with its counts. The first line says which source computed the
+numbers and when. The screen and the agent read the same function, so they cannot contradict each
+other. From an alert, the button \emph{Ask the analyst} opens the question already written.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.95\textwidth]{demo_04_overview.png}
+\caption{Overview during a generated checkout failure spike (2026-12-18, demonstration data
+computed by Spark). The screen uses local time, one hour ahead of UTC}
+\label{fig:overview}
+\end{figure}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Security and privacy}
+\label{sec:ai_security}
+
+\textbf{Roles.} A user asks questions and sees only their own analyses. A manager sees all of them
+and reviews the proposals.
+
+\textbf{Prompt injection.} The model reads data that others may have written, for example a
+product name that contains an instruction. No known method prevents this completely, so the design
+limits the damage instead: a closed list of tools, the rights of the user, one writing tool and a
+human approval. A test plays the worst case, with a scripted model that obeys a malicious product
+name. The result is one pending proposal, and no purchase.
+
+\textbf{Data sent outside.} With the real model, the question, the aggregated indicators, product
+names and order lines leave the shop. The tools never return the name, e-mail, telephone or address
+of a customer. The question itself is free text: the screen asks the user not to write personal
+data in it, and warns that the voice is sent to the provider. With the mock, nothing leaves.
+
+\textbf{Key.} The key is read from the environment. It is not stored in the database or shown in
+the settings, and error messages of the provider are reduced to their code, because the original
+text can repeat part of the key.
+
+\section*{Conclusion}
+\addcontentsline{toc}{section}{Conclusion}
+
+\texttt{vela\_ai\_agent} answers questions, written or spoken, from measured numbers, shows where
+they come from, and prepares actions that a person approves. The model was placed where it is
+useful, in understanding questions and wording answers, and kept away from calculation and from
+business records. The next chapter tests the complete system and measures how often this analyst
+was right.

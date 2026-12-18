@@ -1,5 +1,14 @@
 \begin{abstract}
-\todo{English abstract, written once all chapters exist (context, problem, solution, results)}
+Small online shops know their orders but not what happens before them. This report presents
+CommercePulse, a system that records the behaviour of consenting visitors of an Odoo shop, detects
+anomalies and helps the merchant react. A first Odoo addon captures events and delivers them
+without ever blocking a sale. A pipeline based on Kafka, Spark Structured Streaming and HDFS
+stores them and computes indicators and alerts in 5-minute windows. A second addon contains an AI
+analyst, written or spoken: it answers only from values measured by tested functions, shows its
+evidence, and proposes actions that a manager must approve. In our tests, on generated traffic,
+runs of about 137,000 events were counted exactly, even when Spark was killed, and Odoo kept
+working on its own indicators when the pipeline stopped. The analyst answered the 17 questions of
+its evaluation correctly; this shows that the approach works, not how often it would fail.
 
 \keywordss{Odoo, eCommerce analytics, event tracking, Apache Kafka, Spark Structured Streaming, HDFS, anomaly detection, LLM agent}
 
@@ -7,7 +16,18 @@
 \centerline{\bf Résumé}
 \vspace{0.6cm}
 
-\todo{résumé en français}
+Les petites boutiques en ligne connaissent leurs commandes, mais pas ce qui les précède. Ce rapport
+présente CommercePulse, un système qui enregistre le comportement des visiteurs consentants d'une
+boutique Odoo, détecte les anomalies et aide le commerçant à réagir. Un premier module Odoo capte les
+événements et les transmet sans jamais bloquer une vente. Un pipeline fondé sur Kafka, Spark
+Structured Streaming et HDFS les conserve et calcule des indicateurs et des alertes par fenêtres de
+5 minutes. Un second module contient un analyste IA, à l'écrit ou à l'oral : il répond uniquement à
+partir de valeurs mesurées par des fonctions testées, montre ses preuves et propose des actions
+qu'un responsable doit approuver. Lors de nos essais, sur du trafic généré, des séries d'environ
+137 000 événements ont été comptées exactement, même après l'arrêt brutal de Spark, et Odoo a
+continué avec ses propres indicateurs quand le pipeline était arrêté. L'analyste a répondu
+correctement aux 17 questions de son évaluation ; cela montre que l'approche fonctionne, pas à
+quelle fréquence elle échouerait.
 
 \keywords{Odoo, analyse eCommerce, suivi d'événements, Apache Kafka, Spark Structured Streaming, HDFS, détection d'anomalies, agent LLM}
 \end{abstract}
