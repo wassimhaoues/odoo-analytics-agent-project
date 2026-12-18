@@ -88,3 +88,39 @@ Values the design sets or the specifications require; not measurements.
 
 - 04:45, 05:00, 05:05: UTC start of the windows holding benchmark runs 1, 2 and 3 (`v_metric`: 04:45 → 137,131 events; `pipeline_bench.sh` output "window 2026-12-09 05:00" and "05:05").
 - 200: HTTP status after which the pusher moves its cursor. Source: `pipeline/gateway/app/pusher.py` (`push_once`).
+
+- No `ai*` addon in the image `odoo:20.0` (chapter 1). Source: `docker compose exec -T odoo ls /usr/lib/python3/dist-packages/odoo/addons | grep -E "^ai"` (empty), 2026-12-18.
+
+## Shop and vela_analytics (chapter 3)
+
+- 131: published products; 385: their variants; 6: main public categories. Source: `odoo shell` on `CommercePulse`, 2026-12-18 (`product.template` with `sale_ok` and `is_published`, `product.public.category` without parent).
+- 20: events sent at once, and events held before consent; 5: seconds between two sends; 30: minutes of inactivity before a new session. Source: `addons/vela_analytics/static/src/js/tracker.js` (`FLUSH_SIZE`, `HOLD_MAX`, `FLUSH_MS`, `SESSION_TTL`).
+- 50: events and 32: KB per request. Source: `addons/vela_analytics/services/validation.py` (`MAX_BATCH`, `MAX_BODY_BYTES`).
+- 204: HTTP code always returned by the intake route. Source: plan 0001 §6, `controllers/events.py`.
+- 16: characters of the visitor hash. Source: `addons/vela_analytics/services/envelope.py` (`VISITOR_RE`), ADR 0010.
+- 500: rows per outbox batch; 7: days a sent row is kept. Source: `addons/vela_analytics/models/analytics_outbox.py` (`BATCH_SIZE`, `SENT_RETENTION_DAYS`).
+- 3: windows computed again at each run. Source: `addons/vela_analytics/services/metrics.py` (`RECOMPUTE_WINDOWS`).
+- | 2 x baseline, 5 errors, 20 checkouts | 3 standard deviations, 10 additions | 3 x baseline, 10 searches | Source: `addons/vela_analytics/services/metrics.py` (`THRESHOLDS`).
+- 50%: one failure out of two, arithmetic example in the text, not a measurement.
+
+## AI analyst (chapter 5)
+
+- 8: tool calls (6 before 2026-12-18) and 60: seconds per question. Source: `addons/vela_ai_agent/services/agent.py` (`MAX_CALLS`, `MAX_SECONDS`), plan 0003 D7.
+- 31: days per call; 50: rows; 10: products ranked. Source: `addons/vela_ai_agent/services/tools.py` (`MAX_RANGE`, `MAX_ROWS`, `MAX_TOP`).
+- 6, 24: hours of the Overview ranges (with 1). Source: `addons/vela_ai_agent/models/analytics.py` (`RANGES`).
+- 15: in "iPhone 15", a product name.
+
+## Tests and results (chapter 6)
+
+- 56: `vela_ai_agent` and 52 `vela_analytics` Odoo tests passed on `vela_test`, 2026-12-18 (one run of both: "0 failed, 0 error(s) of 108 tests"; 56 alone the same day).
+- 105: pipeline unit tests, 79: Spark tests, run again on 2026-12-18 ("105 passed, 3 skipped", "79 passed"). 292 = 52 + 56 + 105 + 79.
+- Combined demonstration of 2026-12-18, alerts of the viewer (`report/figures/demo_02b_alerts.png`): | 07:35 | 07:40 | 19 errors | 38 checkouts | 50.0% | 5.7% | mobile 12 | 20 | 60.0% |
+- 10:20: UTC window of the real cart addition (`report/figures/demo_07b_viewer_real.png`).
+- 12: events waiting in Kafka and processed after Spark restarted (`report/figures/demo_08c_recovered.png`).
+- 54,279 demo indicators, 32 real, 276 alerts: rows of the analytics database before and after the move to HDFS, 2026-12-18 (`pipeline.sh sql`, `v_metric` and `v_alert`).
+- 1,380,775 events in 79.3 s (17,414/s): output of `pipeline.sh gen normal --minutes 10080 --volume 100`. 457,003 before + 1,380,775 = 1,837,778 counted.
+- 17: questions and correct answers; 1.4 to 11.8: seconds per answer. Source: `scripts/ai_questions.py`, run of 2026-12-18 17:52 UTC; `docs/reports/ai-agent-questions.md`.
+- | 3 of 3: questions 1, 2, 4 | 4 of 4: questions 3, 5, 15, 16 | 6 of 6: questions 6, 7, 11, 12, 13, 14 | 1 of 1: 8 | 2 of 2: 9, 10 | 1 of 1: 17 |
+- 371,218: page views of the last 30 days in the demo dataset (same run, question 15).
+- 9, 10, 2: units of the three keyboards (same run, question 11).
+- 16: questions asked aloud by the owner on 2026-12-18 (`vela.ai.analysis` 31 to 46 in `CommercePulse`, `docs/reports/ai-agent-voice.md`).

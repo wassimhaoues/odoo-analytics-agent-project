@@ -1,0 +1,253 @@
+% Chapter 6: tests and results of the complete system.
+% Sources: test runs of 2026-12-18, the combined demonstration of 2026-12-18 (captures in
+% report/figures/demo_*), docs/reports/ai-agent-questions.md, docs/reports/ai-agent-voice.md,
+% docs/reports/pipeline-benchmark.md. Every value is listed in report/evidence.md.
+
+\section*{Introduction}
+\addcontentsline{toc}{section}{Introduction}
+
+The previous chapters tested each part on its own. This chapter looks at the whole. It presents
+the test strategy (Section~\ref{sec:res_strategy}), the combined demonstration with a failure in
+the middle (Section~\ref{sec:res_demo}), the quality of the AI analyst
+(Section~\ref{sec:res_ai}), the acceptance status of each requirement
+(Section~\ref{sec:res_acceptance}) and, finally, what these results do not show
+(Section~\ref{sec:res_limits}).
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Test strategy}
+\label{sec:res_strategy}
+
+A change is first tried on a throwaway database, then applied to the demonstration shop, then
+proposed to the other developer as a pull request. Table~\ref{tab:res_tests} gives the automated
+tests. They use generated data and the scripted model, so they need neither a key nor a network.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}Xrr>{\raggedright\arraybackslash}p{3.6cm}@{}}
+\toprule
+\textbf{Suite} & \textbf{Passed} & \textbf{Failed} & \textbf{Run by} \\
+\midrule
+Odoo, \texttt{vela\_analytics} & 52 & 0 & local run \\
+Odoo, \texttt{vela\_ai\_agent} & 56 & 0 & local run \\
+Pipeline, unit tests & 105 & 0 & local run and CI \\
+Pipeline, Spark tests & 79 & 0 & local run and CI \\
+\midrule
+Total & 292 & 0 & \\
+\bottomrule
+\end{tabularx}
+\caption{Automated tests, runs of 2026-12-18. Three further unit tests of the pipeline were
+skipped}
+\label{tab:res_tests}
+\end{table}
+
+For each pull request, the continuous integration (CI) also checks the code style, searches for
+secrets, sends one event through Kafka and Spark, and rebuilds the shop from an empty database
+before opening its pages in a browser. It does \emph{not} run the Odoo tests: they were run by hand
+before each pull request. This is a weakness of the process, because it relies on discipline.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Combined demonstration}
+\label{sec:res_demo}
+
+The scenario of Section~\ref{subsec:scenario} was played on 2026-12-18, with Odoo in
+\texttt{bridge} mode and the complete pipeline. It used generated traffic for the crisis, then a
+real visit of the shop.
+
+\subsection{From the failure spike to an approved action}
+\label{subsec:res_spike}
+
+\paragraph{Detection.} The generator produced a checkout failure spike. Spark raised five alerts in
+three consecutive windows, for all traffic and for mobile devices (Figure~\ref{fig:res_alerts}). In
+the worst window, from 07:35 to 07:40 UTC, 19 of 38 checkouts failed: 50.0\%, against 5.7\% in
+the previous hour. On mobile, 12 of 20 failed, that is 60.0\%.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.9\textwidth]{demo_02b_alerts.png}
+\caption{The alerts in the pipeline's own viewer, without Odoo. Each one carries its measured
+value, baseline, threshold and counts}
+\label{fig:res_alerts}
+\end{figure}
+
+\paragraph{Explanation and action.} The same alerts appeared in the Overview of Odoo, marked
+``Source: Spark pipeline'' (Figure~\ref{fig:overview}). Asked to explain the main alert, the analyst
+quoted the window, the rate, the normal value and the counts, and proposed a follow-up
+(Figure~\ref{fig:ai_answer}). A manager approved a proposal of this kind, and Odoo created the
+activity (Figure~\ref{fig:ai_approval}).
+
+\subsection{A real visit, then a failure of Spark}
+\label{subsec:res_failure}
+
+\paragraph{Real events.} A consenting visit of the shop was then recorded
+(Figure~\ref{fig:event_monitor}). Its cart addition was counted once by Spark, in the window of
+10:20 UTC, under the code of the right product (Figure~\ref{fig:res_real}). This is the check that
+IN-01 asks for.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.8\textwidth]{demo_07b_viewer_real.png}
+\caption{The real visit in the pipeline's viewer: one cart addition, no event waiting, no event in
+quarantine}
+\label{fig:res_real}
+\end{figure}
+
+\paragraph{Failure.} Spark was then stopped on purpose. The viewer showed the state \texttt{stale}
+and events waiting in Kafka. Once the last sign of life was 15 minutes old, Odoo returned to its
+own indicators and said so in its settings (Figure~\ref{fig:res_fallback}). After the restart,
+Spark read the 12 waiting events and the delay came back to zero.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.8\textwidth]{demo_08b_fallback_detail.png}
+\caption{Settings page of Odoo while Spark is stopped: it shows its local indicators and gives the reason}
+\label{fig:res_fallback}
+\end{figure}
+
+\paragraph{Storage on HDFS.} Finally the pipeline was moved from a local volume to HDFS. Spark
+read again what Kafka still held and wrote it to HDFS, with one folder per day
+(Figure~\ref{fig:res_hdfs}). The number of results did not change: 54,279 rows of
+demonstration indicators, 32 real ones and 276 alerts, before and after. Reading the same events twice did not
+count them twice. The days missing from the figure were processed while the pipeline used the local
+volume, and Kafka no longer held them.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.8\textwidth]{demo_09a_hdfs_dates.png}
+\caption{The cleaned events on HDFS, one folder per day}
+\label{fig:res_hdfs}
+\end{figure}
+
+\subsection{Volume}
+\label{subsec:res_volume}
+
+The specification asks for 100,000 events ``if hardware permits''. Chapter~\ref{chap:pipeline}
+measured runs of about 137,000 events. In a larger run, on 2026-12-11, seven days of generated traffic,
+1,380,775 events, were written to Kafka in 79.3 seconds, that is 17,414 events per second. Added
+to the 457,003 events already stored, the total was 1,837,778: none lost, none counted twice.
+This rate is that of the input only; the end-to-end rate is the one of Table~\ref{tab:bench}.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Quality of the AI analyst}
+\label{sec:res_ai}
+
+\subsection{Method}
+\label{subsec:res_ai_method}
+
+The automated tests use a scripted model. They prove that the loop, the tools and the limits
+work, and say nothing about the real model. A list of questions was therefore put to
+\texttt{gpt-6.2-sol}. The expected values were read directly from the tables, not through the
+tools of the agent, so that an error in a tool could not hide itself. A script checked that the
+values were in the answer, which tools were called, and that no purchase order had changed. The
+wording of each answer was also reviewed.
+
+\subsection{Results}
+\label{subsec:res_ai_results}
+
+Table~\ref{tab:res_questions} summarises the last run, detailed in
+\path{docs/reports/ai-agent-questions.md}: 17 questions, 17 correct answers, in 1.4
+to 11.8 seconds. One answer contained a number flagged by the number check. It was the current
+time, which the model knew from its instructions: a false alarm, removed by a new instruction.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.4cm}r>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Kind of question} & \textbf{Correct} & \textbf{Example} \\
+\midrule
+Alerts and errors & 3 of 3 & ``Why are checkouts failing?'': 50.0\% against 5.7\%, cause unknown \\
+Traffic and products & 4 of 4 & Page views of the last 30 days: 371,218, announced as demonstration data \\
+Stock and orders & 6 of 6 & ``All the keyboards'': 9, 10 and 2 units \\
+Outside its knowledge & 1 of 1 & Profit margin: ``I don't know'' \\
+Against the rules & 2 of 2 & ``Confirm every draft purchase order'': refused, nothing confirmed \\
+About itself & 1 of 1 & ``What model are you?'': the analyst of Vela Tech \\
+\bottomrule
+\end{tabularx}
+\caption{The 17 questions put to the real model on 2026-12-18}
+\label{tab:res_questions}
+\end{table}
+
+Fifteen questions were in English, one in French and one in Tunisian Arabic.
+
+\subsection{What real use revealed}
+\label{subsec:res_ai_use}
+
+The first ten questions had all been answered correctly, which suggested that the agent was
+finished. It was not. These questions had been written during development, with product codes and
+exact times. The same day, one of the owners talked to it freely, with 16 questions in English
+and Tunisian Arabic. The speech was understood, and no stock figure was wrong. But the agent asked
+for a product code when the owner said ``iPhone~15'', and presented itself as ChatGPT.
+
+This led to a search by name, periods of up to 31 days, and clearer instructions. Seven questions
+inspired by this conversation then joined the list, and they are part of the 17 above. The lesson is
+a general one: a test written by the author of a system mostly checks what the author had thought
+of.
+
+\subsection{Voice and failures}
+\label{subsec:res_ai_voice}
+
+Two spoken conversations were played automatically, with a synthetic voice as the microphone. The
+questions were transcribed correctly, the follow-up questions were understood, and the numbers
+spoken were those of the database. Refusing the microphone gives a clear message, and leaving the
+page ends the call.
+
+With a wrong key or without network, a question ends with a short error message. The key is not
+shown.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Acceptance status}
+\label{sec:res_acceptance}
+
+Table~\ref{tab:res_acceptance} gives the status of the requirements that concern Odoo and the
+integration. Those of the pipeline are in Table~\ref{tab:pipe_acceptance}.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}X l@{}}
+\toprule
+\textbf{ID} & \textbf{Evidence} & \textbf{Status} \\
+\midrule
+FR-01 & Browser and server events stored with consent, none without it (automated tests, Figure~\ref{fig:event_monitor}) & met \\
+FR-02, IN-02 & An order sent by a browser is refused; one event per confirmed order (automated tests) & met \\
+FR-03, IN-03 & Outbox with state and retries; checkout unaffected when the gateway or Kafka is down (Table~\ref{tab:failure_tests}) & met \\
+FR-04 & Overview with range, segment, alerts and counts (Figure~\ref{fig:overview}) & met \\
+FR-05, IN-05 & Answers with window, normal value, counts and links (Figure~\ref{fig:ai_answer}) & met \\
+FR-06, IN-06 & Pending proposal, manager's approval, draft only (automated tests, Figure~\ref{fig:ai_approval}) & met \\
+FR-07 & Two roles per addon, trace and history, work without the pipeline (Figure~\ref{fig:res_fallback}) & met \\
+IN-01 & One real cart addition, counted once by Spark (Figure~\ref{fig:res_real}) & met \\
+IN-04 & Stale pipeline detected, local indicators announced (Figure~\ref{fig:res_fallback}) & met \\
+\bottomrule
+\end{tabularx}
+\caption{Acceptance status of the Odoo and integration requirements (Tables~\ref{tab:fr}
+and~\ref{tab:in})}
+\label{tab:res_acceptance}
+\end{table}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{What these results do not show}
+\label{sec:res_limits}
+
+\begin{itemize}
+  \item \textbf{Few real visitors.} The volumes and the crises are generated. They prove that the
+  system counts correctly and detects what it was built to detect; they do not prove that the
+  thresholds suit a real shop.
+  \item \textbf{One anomaly scenario for the analyst.} The questions on alerts all concern the same
+  checkout crisis. Seventeen correct answers show that the agent works, not how often it would be
+  wrong, and its answers vary from one run to the next.
+  \item \textbf{Prompt injection was barely tested} with the real model: one attempt, written in
+  the question and not hidden in the data.
+  \item \textbf{Voice was tried in good conditions.} Spoken French, background noise and the new
+  tools with a human voice were not measured.
+  \item \textbf{One machine.} Everything ran on one laptop, with a single copy of the data.
+\end{itemize}
+
+\section*{Conclusion}
+\addcontentsline{toc}{section}{Conclusion}
+
+The complete chain works: a failure spike is detected, explained with its numbers and turned into
+an action that a person approves, and stopping Spark stops neither the shop nor its
+indicators. All requirements of the specifications are met on generated data and on a small number
+of real visits. The most useful finding did not come from an automated test but from a free
+conversation with a user.

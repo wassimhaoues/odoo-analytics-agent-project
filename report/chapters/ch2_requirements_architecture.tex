@@ -126,8 +126,8 @@ heavier big-data tools (Hive, Airflow, HBase, a machine-learning platform).
 
 The functional requirements come in three groups: those of the Odoo addons (FR), those of the
 data pipeline (BD) and those of the integration (IN). The last column of each table names the
-component that realises the requirement; whether it is met is measured in the
-chapter on tests and results.
+component that realises the requirement; whether it is met is measured in
+Chapter~\ref{chap:results}.
 
 \begin{table}[ht]
 \centering
@@ -303,8 +303,7 @@ The system has five layers.
   snapshot API, the viewer page and Grafana.
   \item \textbf{Decision (Odoo, \texttt{vela\_ai\_agent}).} The analyst reads the indicators and
   alerts, adds the related Odoo records (orders, stock, purchases), explains the anomaly and
-  proposes an action for approval. \todo{agent design: plan 0003 (LLM provider, tool list,
-  screens)}
+  proposes an action for approval. Chapter~\ref{chap:agent} presents its design.
 \end{itemize}
 
 The Odoo addons also compute the same indicators and alerts locally, every five minutes, from
@@ -318,7 +317,7 @@ Everything runs with Docker Compose on one laptop. There are two Compose project
 project runs Odoo and its PostgreSQL database; the \path{pipeline/} project runs the gateway,
 Kafka, Spark, HDFS and the analytics database. Both join one Docker network,
 \texttt{vela\_net}, whose name is fixed so that the pipeline finds Odoo whatever folder the
-repository was cloned into. All images are official images pinned by version and digest, and
+repository was cloned into. All base images are official and pinned by version and digest, and
 every container has a memory limit. Table~\ref{tab:profiles} shows the pipeline profiles: a
 developer starts only the part a task needs, since the full stack is heavy for a laptop
 (the specification prefers 16 GB of memory for the complete demonstration).
@@ -497,6 +496,8 @@ Table~\ref{tab:decisions} summarises those that shape the architecture.
 \texttt{0008} & One vocabulary: the specifications use the repository's names and one event envelope. & Two naming schemes mapped in the bridge: two vocabularies to maintain. \\
 \texttt{0010} & Transactional outbox in Odoo, delivered over HTTP to a bridge; consent from Odoo's cookie bar; hashed visitor identifier. & A Kafka client inside Odoo: a custom image to build and keep in sync. \\
 \texttt{0011} & One gateway for the bridge, the snapshot API and the results push; Spark is the only deduplication point; results pushed to Odoo. & Odoo pulling the snapshot API, as first specified: a second client and schedule in Odoo for a push contract that already exists. \\
+\texttt{0012} & The AI analyst runs its own loop in Odoo, with a closed list of tools; it only creates proposals. & An agent framework: it hides the loop and brings features that are not needed. \\
+\texttt{0013} & OpenAI through its Python package, in an Odoo image built by the project; voice in front of the same loop. & Letting the provider run the loop: outside our limits and our trace. \\
 \bottomrule
 \end{tabularx}
 \caption{Architecture decisions (\texttt{docs/adr/})}

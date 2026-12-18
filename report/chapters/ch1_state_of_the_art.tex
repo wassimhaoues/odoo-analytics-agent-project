@@ -47,7 +47,9 @@ Shopify admin that answers questions on the store's data, surfaces recommendatio
 perform tasks, within the permissions of the staff member who uses it
 \cite{shopify2026sidekick}. Odoo~19 introduced an \emph{AI} application with agents that
 understand natural language, use Odoo tools and can act in the database, for example by
-scheduling a meeting \cite{odoo2026ai}. \todo{check in which Odoo editions the AI app is available}
+scheduling a meeting \cite{odoo2026ai}. That
+documentation does not say which edition the application requires. It is absent from the official
+image of Odoo~20 Community used in this project.
 
 \subsection{Comparative analysis of features}
 \label{subsec:market_features}
@@ -230,7 +232,7 @@ LLM data analysts & Task accuracy on benchmarks, user studies & Mostly user and 
 
 These results are not directly comparable with each other: they come from different hardware,
 versions and data, and the broker figures come from a vendor. They mainly show which metrics
-matter for each layer. Chapter~\todo{results chapter} reports the same metrics measured on
+matter for each layer. Chapters~\ref{chap:pipeline} and~\ref{chap:results} report the same metrics measured on
 CommercePulse (throughput, lag, detection of injected anomalies).
 
 \subsection{Limits of existing research and paths for improvement}
@@ -395,12 +397,15 @@ Docker Compose (deployment) & Kubernetes & One command on a laptop, pinned image
   HTTP to a small bridge that produces to Kafka, keeps checkout independent of the pipeline.
   \item The \textbf{AI analyst} only calls validated tools on Odoo data and on the stored
   indicators, cites them, and proposes actions for approval, following the mitigations of
-  Section~\ref{subsec:research_limits}. \todo{LLM provider and model: decided in the
-  vela\_ai\_agent plan}
+  Section~\ref{subsec:research_limits}. The model is
+  \texttt{gpt-6.2-sol} from OpenAI, behind an interface that also has a free scripted version
+  (Chapter~\ref{chap:agent}).
 \end{itemize}
 
-All components are open source and free; the whole stack runs with Docker Compose on one
-laptop, which also keeps visitor data on the merchant's own machine.
+All components except the language model are open source and free, and run with Docker Compose on
+one laptop, so visitor events stay on the merchant's own machine. The language model is a paid
+external service: it receives questions and the results of our tools, which hold no customer data
+(Section~\ref{sec:ai_security}).
 
 \section*{Conclusion}
 \addcontentsline{toc}{section}{Conclusion}
