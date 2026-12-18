@@ -1,19 +1,19 @@
 ---
 name: academic-report
-description: Write or update the academic report in report/ (LaTeX, ITBS template, English body, French cover). Use when asked to draft a chapter, add results, figures, tables or references to the report, or to build the PDF.
+description: Write or update the academic report in report/ (LaTeX, ITBS template, in English). Use when asked to draft a chapter, add results, figures, tables or references to the report, or to build the PDF.
 ---
 
 # Academic report (`report/`)
 
 One combined mini-project report (Ala & Wassim, 2026-2027), ITBS template adapted from
-TexPage. Body in **English**; the cover keeps the school's French wording. Main file
+TexPage. Body and cover in **English**. Main file
 `report/rapport.tex` (name kept so the folder can be re-uploaded to TexPage).
 
 ## Layout
 
 ```
 report/rapport.tex            preamble, cover, order of chapters (\input)
-report/frontmatter/           acronyms, accord_depot, dedication, acknowledgment, abstract
+report/frontmatter/           acronyms, dedication, acknowledgment, abstract
 report/chapters/              introduction, ch1_state_of_the_art, …, conclusion
 report/figures/               logos + generated figures (PNG/PDF)
 report/references.bib         BibTeX, style apalike
@@ -33,9 +33,11 @@ scripts/report.sh             build → report/build/rapport.pdf (TeX Live TL202
    authors and venue were verified (paper page, DOI, publisher). Web pages: `howpublished =
    {\url{...}}` + `note = {Accessed YYYY-MM-DD}`. Vendor prices and features are "as published
    at the access date". Vendor benchmarks are labelled as such.
-3. **Trace to the repo.** Design chapters cite our own docs by path: specs (`docs/specs/`),
-   ADRs (`docs/adr/`), plans (`docs/plans/`), contracts (`.claude/rules/tracking-contract.md`),
-   code (`addons/…`, `pipeline/…`). Use `\texttt{path}`.
+3. **Trace to the repo, outside the text.** Design chapters are written from our specs
+   (`docs/specs/`), ADRs, plans, contracts and code, but the report never shows the path of a
+   `.md` file: the jury cannot open a private repository. Name the document in words ("the Big
+   Data specification"), list the sources in the `%` comment at the top of the chapter, and the
+   numbers in `report/evidence.md`. Scripts and code paths may stay when they help.
 4. **Figures are generated, not drawn by hand**: diagrams from the plans (TikZ or exported
    from text), screenshots via `scripts/screenshot.sh`, charts from measured data. Put them in
    `report/figures/`, reference with `\ref`, always with a caption.

@@ -17,10 +17,8 @@ daily batch job (Section~\ref{sec:pipe_daily}) and the return of the results to 
 failure tests (Sections~\ref{sec:pipe_tests} and~\ref{sec:pipe_bench}), then the lessons
 learnt and the acceptance status (Section~\ref{sec:pipe_acceptance}).
 
-The design follows \path{docs/plans/0002-pipeline.md}, whose decisions are numbered P1 to P19,
-and the architecture decision \path{docs/adr/0011-pipeline-architecture.md}. Where the
-realisation departs from the plan, the plan records it in its ``as built'' notes (§14); the
-main departures are discussed here.
+The design was written as a plan, and its main decisions were fixed before the code. The main points
+where the realisation departs from this plan are discussed here.
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \section{Overview and delivery phases}
@@ -83,8 +81,7 @@ Figure~\ref{fig:pipe_job} shows the parts and the data they exchange.
 \end{tikzpicture}}
 \caption{The data pipeline as built: four streaming queries read the same topic; the daily job
 reads the stored history; the pusher sends results back to Odoo. Solid arrows carry events,
-dashed arrows carry results. After \texttt{pipeline/spark/stream.py} and
-\texttt{docs/plans/0002-pipeline.md}~§14.}
+dashed arrows carry results.}
 \label{fig:pipe_job}
 \end{figure}
 
@@ -105,7 +102,7 @@ C & Analytics database, the \texttt{windows} query with deduplication, alert rul
 D & Daily job and scheduler, retention, results pushed to Odoo, freshness and fallback, outbox requeue, Grafana, benchmark and failure tests & BD-06, IN-01, IN-03, IN-04 \\
 \bottomrule
 \end{tabularx}
-\caption{Delivery phases of the pipeline (\texttt{docs/plans/0002-pipeline.md}~§13, §14)}
+\caption{Delivery phases of the pipeline}
 \label{tab:pipe_phases}
 \end{table}
 
@@ -117,8 +114,7 @@ D & Daily job and scheduler, retention, results pushed to Odoo, freshness and fa
 route \texttt{POST /v1/events} implements the bridge contract that the Odoo outbox already
 used in local tests: a bearer token, at most 500 events and 1 MB per request, and one answer
 per event (accepted, or rejected with a reason). The gateway does not look for duplicates:
-Spark is the only component that deduplicates the stream
-(\path{docs/adr/0011-pipeline-architecture.md}), so a resent batch is
+Spark is the only component that deduplicates the stream, so a resent batch is
 harmless. Every event is validated again with
 the envelope validator of Odoo: \path{pipeline/common/schema.py} must be byte-identical to
 \path{addons/vela_analytics/services/envelope.py}, and the continuous integration fails if
@@ -154,8 +150,7 @@ written as Parquet partitioned by their UTC date; invalid records are written to
 area with their reason and are never counted. Both use Spark's file sink, which logs the files
 of each committed batch: a batch replayed after a crash does not write its records twice. This
 was checked by killing the job twice while 30,000 generated events were arriving: clean plus
-quarantined records equalled the 39,123 records of the topic, each Kafka position once
-(\path{docs/plans/0002-pipeline.md}~§14.1).
+quarantined records equalled the 39,123 records of the topic, each Kafka position once.
 
 \paragraph{Windows and alerts (phase C).} The \texttt{windows} query drops events more than
 10 minutes behind the newest event time seen (the watermark~\cite{akidau2015dataflow}), removes
@@ -220,7 +215,7 @@ files. It drops duplicate events, then computes two tables:
   \item \textbf{a daily funnel} in distinct sessions: sessions with a page view, a product view,
   an addition to cart, a checkout start and a confirmed order, with the session conversion rate
   and the cart-to-order rate. These are true session rates, unlike the event ratios of the
-  5-minute windows (\path{docs/specs/02-big-data.md}~§5);
+  5-minute windows;
   \item \textbf{daily baselines}: for each indicator, its total, mean, standard deviation and
   maximum over the 288 five-minute slots of the day, a reference for later analyses.
 \end{itemize}
@@ -233,11 +228,11 @@ received events after its last successful run, whose day ended at least 15 minut
 which is still within the raw-data retention. Only then does it start Spark. Spark runs in
 \emph{local mode} inside the scheduler container rather than on the cluster: the worker's
 executor memory is taken by the streaming job, and a second application would wait for it
-indefinitely (\path{docs/plans/0002-pipeline.md}~§14.3). On 2026-12-10 the scheduler ran the
+indefinitely. On 2026-12-10 the scheduler ran the
 previous day by itself: 413,866 events in 27 seconds.
 
 \paragraph{Retention.} At the end of each run, the job deletes Parquet partitions older than
-90 days and 5-minute rows of the same age, and daily rows older than one year (decision P15).
+90 days and 5-minute rows of the same age, and daily rows older than one year.
 Late events show why the daily job matters: an event that arrives after the watermark is
 stored but not counted in the live windows, while the daily job counts it
 (Section~\ref{subsec:late}).
@@ -264,7 +259,7 @@ indicator, segment, numbers or window could not come from valid events is reject
 a reason. Valid rows are upserted with source \texttt{pipeline}; an alert keeps the status the
 shop manager gave it. The heartbeat is stored in its own one-row model rather than in Odoo's
 configuration parameters: in Odoo 20 each write of a configuration parameter clears a cache in
-every worker, and the pusher writes every 30 seconds (\path{docs/plans/0002-pipeline.md}~§14.3).
+every worker, and the pusher writes every 30 seconds.
 
 \paragraph{Freshness and fallback.} Odoo reads its indicators and alerts from one source at a
 time: the pipeline while its heartbeat is at most 15 minutes old, otherwise its own local
@@ -309,8 +304,7 @@ rewritten and the cases were added to the shared fixture.
 
 The measurements were made on 2026-12-09 on one developer laptop with 15 GB of memory, with the
 profile \texttt{stream} (one Kafka broker, one Spark worker with 2 cores and 1 GB of executor
-memory) running next to the shop. They are recorded in \path{docs/reports/pipeline-benchmark.md}
-and can be repeated with \path{scripts/pipeline_bench.sh}. Only generated traffic was used.
+memory) running next to the shop. They can be repeated with \path{scripts/pipeline_bench.sh}. Only generated traffic was used.
 
 \subsection{Volume, throughput and latency}
 \label{subsec:bench}
@@ -336,7 +330,7 @@ End-to-end throughput (events/s) & 4,891 & 2,637 & 4,288 \\
 Events added to the 5-minute counts & 136,948 & 137,100 & 137,230 \\
 \bottomrule
 \end{tabularx}
-\caption{Benchmark runs of 2026-12-09 (\texttt{docs/reports/pipeline-benchmark.md}). Run 1
+\caption{Benchmark runs of 2026-12-09. Run 1
 shared its window with 183 events from an Odoo demonstration, subtracted here.}
 \label{tab:bench}
 \end{table}
@@ -400,7 +394,7 @@ Odoo stopped & The pipeline kept running; the pusher retried with backoff and ca
 Spark stopped for 16 minutes (IN-04) & Odoo switched to its local indicators and its settings showed the pipeline as stale; the gateway's health reported the job stale. After the restart, Odoo used the pipeline again within 65 s. \\
 \bottomrule
 \end{tabularx}
-\caption{Failure tests of 2026-12-09 (\texttt{docs/reports/pipeline-benchmark.md})}
+\caption{Failure tests of 2026-12-09}
 \label{tab:failure_tests}
 \end{table}
 
@@ -409,7 +403,7 @@ Spark stopped for 16 minutes (IN-04) & Odoo switched to its local indicators and
 
 The generator's normal scenarios write two hours of history ending at the current time.
 Events older than the watermark are stored in Parquet but not counted in the live windows,
-by design (decision P6). Table~\ref{tab:late} compares, for the same days, the page views
+by design. Table~\ref{tab:late} compares, for the same days, the page views
 counted by the daily job and by the 5-minute windows: they are equal when the data arrived on
 time, and the daily job has more when part of it was late.
 
@@ -426,8 +420,7 @@ time, and the daily job has more when part of it was late.
 2026-12-08 & 1,699 & 1,580 \\
 \bottomrule
 \end{tabular}
-\caption{Page views per day, daily job and streaming windows
-(\texttt{docs/reports/pipeline-benchmark.md})}
+\caption{Page views per day, daily job and streaming windows}
 \label{tab:late}
 \end{table}
 
