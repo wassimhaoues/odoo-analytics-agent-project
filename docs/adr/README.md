@@ -14,3 +14,4 @@
 | [0010](0010-tracker-architecture.md) | Tracker: outbox + HTTP bridge to Kafka, cookie-bar consent with in-memory hold, session cookie + hashed visitor, server-only trusted events | accepted |
 | [0011](0011-pipeline-architecture.md) | Pipeline: Kafka → Spark → HDFS on `vela_net`, one FastAPI gateway (bridge, snapshot API, pusher), shared envelope validator, Spark-only dedup, results pushed to an Odoo controller | accepted |
 | [0012](0012-ai-agent-architecture.md) | AI agent: own loop in the Odoo server, allow-listed tools over `_snapshot`, one write tool that only creates a proposal, human approval, LLM behind a provider interface with a mock | accepted |
+| [0013](0013-openai-sdk-and-gpt-live.md) | Real LLM: OpenAI through its SDK (`gpt-6.2-sol`), our own Odoo image, GPT-Live for the voice in front of the same loop | accepted |

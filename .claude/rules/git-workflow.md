@@ -9,7 +9,7 @@ Remote: `github.com/wassimhaoues/odoo-analytics-agent-project` (private). Defaul
   `main`. GitHub Free can't enforce it on private repos, so it's a team agreement).
 - After merging or pulling: `./scripts/update.sh`, then `./scripts/drift.sh`.
 - The PR body says what the teammate must run after pulling (usually `update.sh`; for an
-  image bump: `docker compose pull && docker compose up -d && ./scripts/update.sh`).
+  image bump: `docker compose pull db && docker compose up -d && ./scripts/update.sh`, which also builds the Odoo image).
 - Pull before starting work. Keep branches short-lived to avoid conflicts in shared JSON/XML.
 
 ## Branches

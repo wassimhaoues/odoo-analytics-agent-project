@@ -11,7 +11,8 @@ services:
     # no ports: DB only reachable by Odoo (host 5432 is used by another project)
 
   odoo:
-    image: odoo:20.0@sha256:8bcae4c1f895683ee851e19dd3e7d999e81e770defe9015bc9dad8bbf10f2b0d  # pinned build 20.0-20261112; bump deliberately (ADR 0004)
+    build: ./docker/odoo  # pinned odoo:20.0 + the OpenAI SDK (ADR 0013); rebuilt by setup.sh and update.sh
+    image: vela-tech/odoo:20.0
     restart: unless-stopped
     depends_on:
       - db

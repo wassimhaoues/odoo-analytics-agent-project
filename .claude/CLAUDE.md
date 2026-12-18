@@ -12,7 +12,7 @@ data platform. **Two developers** each run an identical store built from git
 | 1 | Store: catalog + custom theme | `addons/vela_tech_catalog`, `addons/vela_theme` | catalog ✅ · theme: phase A ✅ (tokens, fonts, header, footer, logo) · B ✅ (homepage + motion) · C ✅ (shop, cards, filters, product page) · D ✅ (cart, checkout, empty states, cookie bar, dark mode) |
 | 2 | Analytics addon: who clicked/viewed what | `addons/vela_analytics` | plan `docs/plans/0001` · A ✅ (capture, consent, server events, outbox rows) · B ✅ (outbox cron → HTTP bridge, backoff, fake bridge) · C ✅ (5-min metrics, alerts, demo generator, settings) |
 | 3 | Big-data pipeline: Kafka → Spark → HDFS | `pipeline/` | plan `docs/plans/0002` · A ✅ (vela_net, Kafka + gateway, generator, shared envelope validator, ADR 0011) · B ✅ (HDFS, Spark master/worker, ingest job: clean + quarantine Parquet, checkpoints, progress log) · C ✅ (analytics-db, windows query + dedup, alert rules shared with Odoo + rule parity, `source:` segment, snapshot API, health + lag, viewer, profile `stream`, CI smoke; Grafana moved to D) · D ✅ (daily job + scheduler + retention, pusher → Odoo controller, heartbeat + `_snapshot`, outbox requeue, Grafana, benchmark + failure tests: `docs/reports/pipeline-benchmark.md`) |
-| 4 | AI agent addon (voice + text) that reads analytics and acts | `addons/vela_ai_agent` | plan `docs/plans/0003`, ADR 0012 · A ✅ (models, roles, views) · B ✅ (6 tools, allow-list `services/tools.py`) · C ✅ (loop `services/agent.py`, mock + Claude adapter `services/llm.py`, number check, analyst screen; real LLM not tried with a key yet) · D ✅ (approve → activity or draft RFQ, Overview, "Ask the analyst") · E optional |
+| 4 | AI agent addon (voice + text) that reads analytics and acts | `addons/vela_ai_agent` | plan `docs/plans/0003`, ADR 0012 · A ✅ (models, roles, views) · B ✅ (6 tools, allow-list `services/tools.py`) · C ✅ (loop `services/agent.py`, mock + OpenAI adapter `services/llm.py`, ADR 0013, number check, analyst screen; real LLM not tried with a key yet) · D ✅ (approve → activity or draft RFQ, Overview, "Ask the analyst") · E voice with GPT-Live, to do |
 
 Specs from the owner are in `docs/specs/` (academic specs, text + PDF; names per ADR 0008:
 `vela_analytics`, `vela_ai_agent`, topic `vela.events.v1`). Decisions go in `docs/adr/` (skill: `adr`).
@@ -20,7 +20,8 @@ Specs from the owner are in `docs/specs/` (academic specs, text + PDF; names per
 ## Repository map
 
 ```
-docker-compose.yml   Odoo 20 (odoo:20.0 image) + Postgres 17. Secrets in .env (git-ignored)
+docker-compose.yml   Odoo 20 (image built from docker/odoo) + Postgres 17. Secrets in .env (git-ignored)
+docker/odoo/         our Odoo image: pinned odoo:20.0 + the OpenAI SDK, locked with hashes (ADR 0013)
 config/              odoo.conf (git-ignored; template odoo.conf.example)
 addons/              our Odoo addons, mounted at /mnt/extra-addons
   vela_setup/          THE store state: depends on every app + our addons; shared settings
@@ -40,7 +41,7 @@ pipeline/            step 3 (own compose project, network vela_net): gateway/ (b
                      sql/ (analytics-db), grafana/, hdfs/, tests/
 .github/workflows/   ci.yml: lint · secret scan · pipeline pytest · Spark tests (in the image) · pipeline smoke · store from scratch + browser checks · report.yml
 scripts/             setup.sh (bootstrap) · update.sh (after pull) · drift.sh (DB vs git) · ci/
-                     backup.sh · restore.sh · screenshot.sh · analytics_demo.sh · pipeline.sh · pipeline_bench.sh · report.sh · report/ · catalog/
+                     backup.sh · restore.sh · screenshot.sh · analytics_demo.sh · ai_questions.py · pipeline.sh · pipeline_bench.sh · report.sh · report/ · catalog/
 docs/                adr/, specs/, plans/, reports/ (pipeline benchmark)
 report/              academic report (LaTeX, ITBS template): rapport.tex, chapters/, references.bib,
                      evidence.md. Build: scripts/report.sh. Skill: academic-report

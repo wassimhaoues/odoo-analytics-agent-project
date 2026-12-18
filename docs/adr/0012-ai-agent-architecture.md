@@ -1,6 +1,6 @@
 # 0012. AI agent architecture: our own loop in Odoo, read tools, human approval
 
-- Status: accepted
+- Status: accepted; the LLM calls (`requests`, unmodified image) are changed by [ADR 0013](0013-openai-sdk-and-gpt-live.md)
 - Date: 2026-12-16
 - Plan: [docs/plans/0003-vela-ai-agent.md](../plans/0003-vela-ai-agent.md) (decisions D1–D8)
 

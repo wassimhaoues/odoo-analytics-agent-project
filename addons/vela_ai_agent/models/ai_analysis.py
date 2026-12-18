@@ -75,7 +75,8 @@ class VelaAiAnalysis(models.Model):
             "tool_trace": result["trace"],
             "evidence": result["evidence"],
             "unverified_numbers": ", ".join(number_check.unverified(
-                result["answer"] or "", question, results)),
+                # The LLM is told the date: the current year is not an invented number
+                result["answer"] or "", f"{question} {fields.Date.today().year}", results)),
             "duration": time.monotonic() - started,
             **self._freshness_vals(results),
         })

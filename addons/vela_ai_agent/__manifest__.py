@@ -3,7 +3,7 @@
     "summary": "AI analyst for the Vela Tech store: explains alerts with measured evidence "
                "and proposes actions that a manager approves.",
     "description": """
-docs/plans/0003-vela-ai-agent.md, ADR 0012.
+docs/plans/0003-vela-ai-agent.md, ADR 0012 and 0013.
 
 - The code calculates, the LLM explains: every number comes from a tool.
 - The agent proposes, a person decides: it never confirms a purchase.
@@ -13,6 +13,7 @@ docs/plans/0003-vela-ai-agent.md, ADR 0012.
     "author": "Vela Tech study project",
     "license": "LGPL-3",
     "depends": ["vela_analytics", "purchase", "mail"],
+    "external_dependencies": {"python": ["openai"]},    # docker/odoo/Dockerfile
     "data": [
         "security/ai_security.xml",
         "security/ir.access.csv",

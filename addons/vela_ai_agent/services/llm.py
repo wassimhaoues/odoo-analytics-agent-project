@@ -4,7 +4,8 @@ import json
 import os
 import re
 
-import requests
+import openai
+from openai import OpenAI
 
 
 class ProviderError(Exception):
@@ -74,72 +75,70 @@ def _mock_action(alert, text, done):
     return _say(f"{text} I made one proposal. A manager has to approve it.")
 
 
-# ---- Claude (Anthropic Messages API) ------------------------------------------------------
+# ---- OpenAI (Responses API, through their SDK) ---------------------------------------------
 
-CLAUDE_URL = "https://api.anthropic.com/v1/messages"
-
-
-def _claude_messages(messages):
-    """Our format to theirs: tool results are user messages, and the results of one turn go
-    together. Their own turns are sent back untouched, as the API requires."""
+def _openai_input(messages):
+    """Our format to theirs. Their own turns are sent back untouched: they hold the reasoning
+    the model needs to go on, because we ask OpenAI not to store the conversation."""
     out = []
     for message in messages:
         if message["role"] == "assistant":
-            out.append({"role": "assistant", "content": message["raw"]})
+            out += message["raw"]
         elif message["role"] == "tool":
-            block = {"type": "tool_result", "tool_use_id": message["tool_call_id"],
-                     "content": message["content"]}
-            if out[-1]["role"] == "user":
-                out[-1]["content"].append(block)
-            else:
-                out.append({"role": "user", "content": [block]})
+            out.append({"type": "function_call_output", "call_id": message["tool_call_id"],
+                        "output": message["content"]})
         elif message["role"] == "user":
             out.append({"role": "user", "content": message["content"]})
     return out
 
 
-def _claude(model, messages, tools, timeout):
+def _arguments(text):
+    try:
+        return json.loads(text)
+    except ValueError:
+        return text    # the tool refuses it, and the LLM can correct itself
+
+
+def _openai(model, messages, tools, timeout):
     key = os.environ.get("VELA_AI_API_KEY")
     if not key:
         raise ProviderError("VELA_AI_API_KEY is not set in .env")
     try:
-        response = requests.post(CLAUDE_URL, timeout=timeout, headers={
-            "x-api-key": key, "anthropic-version": "2026-10-21",
-        }, json={
-            "model": model,
-            "max_tokens": 16000,
-            "system": messages[0]["content"],
-            "messages": _claude_messages(messages),
-            "tools": [{"name": tool["name"], "description": tool["description"],
-                       "input_schema": tool["parameters"]} for tool in tools],
-        })
-        body = response.json()
-        if response.status_code != 200:
-            raise ProviderError(f"the LLM refused the request ({response.status_code}): "
-                                f"{body['error']['message'][:200]}")
-        if body["stop_reason"] not in ("end_turn", "tool_use"):    # refusal, max_tokens...
-            raise ProviderError(f"the LLM stopped before the end ({body['stop_reason']})")
-        content = body["content"]
-        return {
-            "text": "".join(b["text"] for b in content if b["type"] == "text") or None,
-            "tool_calls": [{"id": b["id"], "name": b["name"], "arguments": b["input"]}
-                           for b in content if b["type"] == "tool_use"],
-            "raw": content,
-        }
-    except requests.Timeout:
+        # No retry: the time left for the question is already the timeout
+        with OpenAI(api_key=key, timeout=timeout, max_retries=0) as client:
+            response = client.responses.create(
+                model=model,
+                instructions=messages[0]["content"],
+                input=_openai_input(messages),
+                # strict would send every optional argument as null
+                tools=[{"type": "function", "strict": False, **tool} for tool in tools],
+                max_output_tokens=16000,
+                store=False,
+            )
+    except openai.APITimeoutError:
         raise ProviderError("the LLM did not answer in time") from None
-    except requests.JSONDecodeError:
-        raise ProviderError(f"the LLM sent an unreadable answer ({response.status_code})") from None
-    except requests.RequestException:    # no detail: it could hold the request and its key
+    except openai.APIStatusError as exc:    # no message: OpenAI repeats a part of a wrong key
+        raise ProviderError(f"the LLM refused the request ({exc.status_code}, "
+                            f"{exc.code or 'no detail'})") from None
+    except openai.APIConnectionError:
         raise ProviderError("the LLM cannot be reached") from None
-    except (KeyError, TypeError, AttributeError):
-        raise ProviderError("the LLM sent an answer in an unknown format") from None
+    except (openai.OpenAIError, ValueError):
+        raise ProviderError("the LLM sent an unreadable answer") from None
+    status = getattr(response, "status", None)
+    if status != "completed":    # incomplete: max_output_tokens, content filter
+        raise ProviderError(f"the LLM stopped before the end ({status or 'unknown format'})")
+    return {
+        "text": response.output_text or None,
+        "tool_calls": [{"id": item.call_id, "name": item.name, "arguments": _arguments(item.arguments)}
+                       for item in response.output if item.type == "function_call"],
+        "raw": response.output,
+    }
 
 
 # ---- the interface ------------------------------------------------------------------------
 
 # name in .env: (function, model used when VELA_AI_MODEL is empty)
-PROVIDERS = {"mock": (_mock, "scripted"), "claude": (_claude, "claude-opus-5-5")}
+PROVIDERS = {"mock": (_mock, "scripted"), "openai": (_openai, "gpt-6.2-sol")}
 
 
 def config():
