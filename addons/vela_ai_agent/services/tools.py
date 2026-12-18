@@ -8,8 +8,10 @@ from odoo import fields
 from odoo.addons.vela_analytics.services.envelope import DEVICES, EVENTS, SKU_RE
 from odoo.exceptions import AccessError
 
-MAX_RANGE = timedelta(hours=24)
+DAY = timedelta(hours=24)
+MAX_RANGE = timedelta(days=31)
 MAX_ROWS = 50
+MAX_TOP = 10
 MAX_TEXT = 1000
 MAX_INTEGER = 2**31 - 1    # the largest id PostgreSQL accepts
 DEFAULT_MAX_QUANTITY = 100
@@ -42,11 +44,11 @@ def _parse_date(name, value):
 def _parse_range(since, until):
     """Default: the last 24 hours."""
     end = _parse_date("until", until) if until else fields.Datetime.now()
-    start = _parse_date("since", since) if since else end - MAX_RANGE
+    start = _parse_date("since", since) if since else end - DAY
     if not start < end:
         raise ToolError("since must be before until")
     if end - start > MAX_RANGE:
-        raise ToolError("the range is limited to 24 hours per call")
+        raise ToolError("the range is limited to 31 days per call")
     return start, end
 
 
@@ -102,7 +104,8 @@ def _find_products(env, sku):
 
 
 def get_metric_window(env, dataset, metric_key, since=None, until=None, segment="all"):
-    """One metric over a period: the total, the peak, and the 5-minute windows."""
+    """One metric over a period: the total, the peak, and the 5-minute windows, or the days when
+    the period is longer than 24 hours."""
     _check_choice("metric_key", metric_key, METRICS)
     kind, colon, value = segment.partition(":")
     if kind + colon not in METRICS[metric_key] or (colon and not value):
@@ -120,34 +123,71 @@ def get_metric_window(env, dataset, metric_key, since=None, until=None, segment=
         lambda m: m.metric_key == metric_key and m.segment == segment)
     is_ratio = metric_key == "checkout_error_ratio"
     quote = _percent if is_ratio else _number
-    errors, starts = sum(metrics.mapped("numerator")), sum(metrics.mapped("denominator"))
+
+    def total_of(rows):
+        if not rows:
+            return None    # nothing measured is not the same as zero
+        if not is_ratio:
+            return {"value": _number(sum(rows.mapped("value")))}
+        # Not the average of the windows: a quiet window must not weigh as much as a busy one
+        errors, starts = sum(rows.mapped("numerator")), sum(rows.mapped("denominator"))
+        return {"value": _percent(errors / starts) if starts else None,
+                "errors": _number(errors), "checkout_starts": _number(starts)}
 
     def row(metric):
         counts = {"errors": _number(metric.numerator), "checkout_starts": _number(metric.denominator)}
         return {"window_start": _iso(metric.window_start), "value": quote(metric.value),
                 **(counts if is_ratio else {})}
 
-    if not metrics:
-        total = None    # nothing measured is not the same as zero
-    elif is_ratio:
-        # Not the average of the windows: a quiet window must not weigh as much as a busy one
-        total = {"value": _percent(errors / starts) if starts else None,
-                 "errors": _number(errors), "checkout_starts": _number(starts)}
+    if end - start > DAY:
+        days = metrics.grouped(lambda m: m.window_start.date())
+        detail = {"days": [{"day": day.isoformat(), **total_of(days[day])} for day in sorted(days)]}
     else:
-        total = {"value": _number(sum(metrics.mapped("value")))}
+        detail = {"truncated": len(metrics) > MAX_ROWS,
+                  "windows": [row(metric) for metric in metrics[:MAX_ROWS]]}
     return {
         "data": {
             **_freshness(snapshot, start, end),
             "metric_key": metric_key,
             "segment": segment,
-            "total": total,
+            "total": total_of(metrics),
+            "measured_from": _iso(min(metrics.mapped("window_start"), default=None)),
             "peak": row(max(metrics, key=lambda m: m.value)) if metrics else None,
             "windows_measured": len(metrics),
-            "truncated": len(metrics) > MAX_ROWS,
-            "windows": [row(metric) for metric in metrics[:MAX_ROWS]],
+            **detail,
         },
         # All of them, shown or not: the total comes from all of them
         "evidence": _evidence(metrics),
+    }
+
+
+def get_top_products(env, dataset, since=None, until=None):
+    """The products most added to the cart over a period."""
+    start, end = _parse_range(since, until)
+    snapshot = env["vela.analytics.metric"]._snapshot(dataset=dataset, since=start, until=end)
+    metrics = snapshot["metrics"].filtered(lambda m: m.metric_key == "add_to_cart")
+    by_segment = metrics.grouped("segment")
+    ranked = sorted(((sum(rows.mapped("value")), segment.removeprefix("product:"))
+                     for segment, rows in by_segment.items()), key=lambda item: (-item[0], item[1]))
+
+    def name(sku):
+        try:
+            return _find_products(env, sku)[0].product_tmpl_id.name
+        except ToolError:    # sold once, gone or renamed since
+            return None
+
+    shown = ranked[:MAX_TOP]
+    return {
+        "data": {
+            **_freshness(snapshot, start, end),
+            "measured_from": _iso(min(metrics.mapped("window_start"), default=None)),
+            "total": len(ranked),
+            "truncated": len(ranked) > MAX_TOP,
+            "products": [{"sku": sku, "product": name(sku), "added_to_cart": _number(value)}
+                         for value, sku in shown],
+        },
+        "evidence": [item for _value, sku in shown
+                     for item in _evidence(by_segment[f"product:{sku}"])],
     }
 
 
@@ -214,6 +254,57 @@ def get_sale_order(env, order_name):
             } for line in lines[:MAX_ROWS]],
         },
         "evidence": _evidence(order),
+    }
+
+
+def find_products(env, query=None):
+    """Products on sale by name, SKU or category; without a query, the categories of the shop."""
+    Template, Category = env["product.template"], env["product.public.category"]
+    on_sale = [("sale_ok", "=", True), ("is_published", "=", True)]
+
+    def categories():
+        counts = ((category, Template.search_count([*on_sale, ("public_categ_ids", "child_of", category.id)]))
+                  for category in Category.search([], limit=MAX_ROWS))
+        return [{"category": category.display_name, "products": count} for category, count in counts if count]
+
+    words = (query or "").replace("%", " ").replace("_", " ").split()
+    if not words:
+        return {"data": {"total": Template.search_count(on_sale), "categories": categories()},
+                "evidence": []}
+    domain = list(on_sale)
+    for word in words:
+        # "keyboards" must find "Keyboard"
+        word = word[:-1] if len(word) > 3 and word.lower().endswith("s") else word
+        domain += ["|", "|", ("name", "ilike", word), ("public_categ_ids", "ilike", word),
+                   ("product_variant_ids.default_code", "ilike", word)]
+    templates = Template.search(domain, order="name, id")
+    shown = templates[:MAX_ROWS]
+    # Quantities are computed from the moves. Without that right the names are still useful
+    sees_stock = env["stock.move"].has_access("read")
+    sku_of = env["vela.analytics.event"]._sku_of
+
+    def row(template):
+        variants = template.product_variant_ids
+        return {
+            "sku": sku_of(variants[:1])[0] or None,
+            "product": template.name,
+            "categories": template.public_categ_ids.mapped("name"),
+            "variants": len(variants),
+            **({"on_hand": _number(sum(variants.mapped("qty_available"))),
+                "forecast": _number(sum(variants.mapped("virtual_available")))}
+               if sees_stock and template.is_storable else {}),
+        }
+
+    return {
+        "data": {
+            "query": query,
+            "total": len(templates),
+            "truncated": len(templates) > MAX_ROWS,
+            "stock": "units, all variants together" if sees_stock else "the user may not read the stock",
+            "products": [row(template) for template in shown],
+            **({} if templates else {"categories": categories()}),    # to try another word
+        },
+        "evidence": _evidence(shown),
     }
 
 
@@ -329,7 +420,7 @@ def propose_action(env, analysis, kind, reason, sku=None, quantity=None, alert_i
 # ---- the allow-list ---------------------------------------------------------------------
 
 _PERIOD = {
-    "since": {"type": "string", "description": "Start, ISO date in UTC. Default: 24 h before until"},
+    "since": {"type": "string", "description": "Start, ISO date in UTC. Default: 24 h before until, at most 31 days"},
     "until": {"type": "string", "description": "End, ISO date in UTC. Default: now"},
 }
 _SKU = {"type": "string", "description":
@@ -339,7 +430,7 @@ _SKU = {"type": "string", "description":
 TOOLS = {
     "list_anomalies": (
         list_anomalies, "dataset",
-        "List the alerts of a period (24 h at most) with measured, normal and threshold values.",
+        "List the alerts of a period with measured, normal and threshold values.",
         {**_PERIOD,
          "alert_type": {"type": "string", "enum": ["checkout_error_spike", "demand_spike",
                                                    "zero_result_search_spike"]},
@@ -347,12 +438,26 @@ TOOLS = {
         []),
     "get_metric_window": (
         get_metric_window, "dataset",
-        "Read one metric over a period (24 h at most): total, peak and 5-minute windows.",
+        "Read one metric over a period: total, peak, and 5-minute windows (or days, over 24 h). "
+        "measured_from is the first measure found: the period before it is unknown, not zero. "
+        "Page views are not visitors: visitors are not measured.",
         {"metric_key": {"type": "string", "enum": list(METRICS)},
          **_PERIOD,
          "segment": {"type": "string", "description":
                      "all (default), device:mobile, source:google... add_to_cart needs product:VT-LAP-001"}},
         ["metric_key"]),
+    "get_top_products": (
+        get_top_products, "dataset",
+        "Rank the 10 products most added to the cart over a period. Not sales.",
+        dict(_PERIOD), []),
+    "find_products": (
+        find_products, None,
+        "Find products by name, brand or category, with their SKU and their stock. Use it when you "
+        "have no SKU: never guess a SKU, never ask the user for one. A category can hold other kinds "
+        "of products: keep those that answer the question.",
+        {"query": {"type": "string", "description": "One to three words in English, every word must "
+                   "match: iphone 15, keyboard, lenovo. Empty: list the categories of the shop"}},
+        []),
     "get_sale_order": (
         get_sale_order, None,
         "Read one sales order: date, state, lines, total. Never returns customer data.",
@@ -360,7 +465,7 @@ TOOLS = {
         ["order_name"]),
     "get_product_availability": (
         get_product_availability, None,
-        "Read the stock of a product: on hand, free and forecast quantity, for each variant.",
+        "Read the stock of one SKU in detail: on hand, free and forecast quantity, for each variant.",
         {"sku": _SKU}, ["sku"]),
     "get_purchase_status": (
         get_purchase_status, None,

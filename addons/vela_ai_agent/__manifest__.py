@@ -8,7 +8,7 @@ docs/plans/0003-vela-ai-agent.md, ADR 0012 and 0013.
 - The code calculates, the LLM explains: every number comes from a tool.
 - The agent proposes, a person decides: it never confirms a purchase.
 """,
-    "version": "20.0.1.0.0",
+    "version": "20.0.1.1.0",
     "category": "Website/Website",
     "author": "Vela Tech study project",
     "license": "LGPL-3",
@@ -25,6 +25,7 @@ docs/plans/0003-vela-ai-agent.md, ADR 0012 and 0013.
     ],
     "assets": {
         "web.assets_backend": [
+            "vela_ai_agent/static/src/analyst/voice_call.js",
             "vela_ai_agent/static/src/analyst/analyst.js",
             "vela_ai_agent/static/src/analyst/analyst.xml",
             "vela_ai_agent/static/src/overview/overview.js",

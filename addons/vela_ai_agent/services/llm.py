@@ -3,6 +3,7 @@ input and output, so the loop never knows which one answers."""
 import json
 import os
 import re
+from contextlib import contextmanager
 
 import openai
 from openai import OpenAI
@@ -99,22 +100,16 @@ def _arguments(text):
         return text    # the tool refuses it, and the LLM can correct itself
 
 
-def _openai(model, messages, tools, timeout):
+@contextmanager
+def openai_client(timeout):
+    """Their client, with every failure turned into a ProviderError that is safe to show."""
     key = os.environ.get("VELA_AI_API_KEY")
     if not key:
         raise ProviderError("VELA_AI_API_KEY is not set in .env")
     try:
         # No retry: the time left for the question is already the timeout
         with OpenAI(api_key=key, timeout=timeout, max_retries=0) as client:
-            response = client.responses.create(
-                model=model,
-                instructions=messages[0]["content"],
-                input=_openai_input(messages),
-                # strict would send every optional argument as null
-                tools=[{"type": "function", "strict": False, **tool} for tool in tools],
-                max_output_tokens=16000,
-                store=False,
-            )
+            yield client
     except openai.APITimeoutError:
         raise ProviderError("the LLM did not answer in time") from None
     except openai.APIStatusError as exc:    # no message: OpenAI repeats a part of a wrong key
@@ -124,6 +119,19 @@ def _openai(model, messages, tools, timeout):
         raise ProviderError("the LLM cannot be reached") from None
     except (openai.OpenAIError, ValueError):
         raise ProviderError("the LLM sent an unreadable answer") from None
+
+
+def _openai(model, messages, tools, timeout):
+    with openai_client(timeout) as client:
+        response = client.responses.create(
+            model=model,
+            instructions=messages[0]["content"],
+            input=_openai_input(messages),
+            # strict would send every optional argument as null
+            tools=[{"type": "function", "strict": False, **tool} for tool in tools],
+            max_output_tokens=16000,
+            store=False,
+        )
     status = getattr(response, "status", None)
     if status != "completed":    # incomplete: max_output_tokens, content filter
         raise ProviderError(f"the LLM stopped before the end ({status or 'unknown format'})")

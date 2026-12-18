@@ -27,6 +27,30 @@
                     </select>
                     <button class="btn btn-primary" t-on-click="() => this.ask()"
                             t-att-disabled="this.state.busy or !this.state.question.trim()">Ask</button>
+                    <t t-if="this.state.provider.voice">
+                        <button t-if="!this.state.call" class="btn btn-secondary"
+                                t-on-click="() => this.startCall()" t-att-disabled="this.state.busy">
+                            <i class="fa fa-microphone" aria-hidden="true"/> Talk
+                        </button>
+                        <button t-else="" class="btn btn-danger" t-on-click="() => this.call.close()">
+                            <i class="fa fa-stop" aria-hidden="true"/> End the conversation
+                        </button>
+                    </t>
+                </div>
+                <div t-if="this.state.provider.voice and !this.state.call" class="form-text mb-3">
+                    Talk: your voice is sent to OpenAI. Do not say personal data. It can only propose
+                    an action, a manager still approves it on the screen.
+                </div>
+
+                <div t-if="this.state.call" class="alert alert-info">
+                    <div role="status" class="fw-bold">
+                        <t t-if="this.state.call === 'connecting'">Connecting…</t>
+                        <t t-elif="this.state.call === 'reading'">The analyst is reading the data…</t>
+                        <t t-else="">Listening. Ask your question.</t>
+                    </div>
+                    <div t-if="this.state.heard" class="text-break">You: <t t-out="this.state.heard"/></div>
+                    <div t-if="this.state.said" class="text-break">Voice: <t t-out="this.state.said"/></div>
+                    <div class="small">The numbers to trust are in the written answer below.</div>
                 </div>
 
                 <div t-if="this.state.busy" class="alert alert-info" role="status">
@@ -75,7 +99,7 @@
                         <div class="text-muted small mt-2">
                             <t t-if="card.source">Source: <t t-out="this.source(card)"/>. </t>
                             <t t-if="card.computed_at">Computed on <t t-out="this.date(card.computed_at)"/>. </t>
-                            Data: <t t-out="card.dataset"/>. Answered by <t t-out="card.provider"/>
+                            <t t-if="card.source">Data: <t t-out="card.dataset"/>. </t>Answered by <t t-out="card.provider"/>
                             (<t t-out="card.model"/>) in <t t-out="card.duration.toFixed(1)"/> s.
                         </div>
                         <details class="mt-2">

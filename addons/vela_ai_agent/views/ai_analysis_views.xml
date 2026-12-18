@@ -51,6 +51,8 @@
                             <field name="user_id"/>
                             <field name="create_date" string="Asked on"/>
                             <field name="dataset"/>
+                            <field name="voice"/>
+                            <field name="previous_id" invisible="not previous_id"/>
                         </group>
                         <group string="Origin of the numbers">
                             <field name="source"/>
