@@ -21,9 +21,9 @@ trap 'rm -f "$log"' EXIT
 docker compose build -q odoo >/dev/null || { echo "The Odoo image did not build." >&2; exit 1; }
 echo "Upgrading on ${DB}: ${mods}"
 
-[ "$DB" = "CommercePulse" ] && docker compose stop odoo >/dev/null
+[[ "$DB" = "CommercePulse" ]] && docker compose stop odoo >/dev/null
 docker compose run --rm --no-deps odoo odoo -d "$DB" -u "$mods" --stop-after-init >"$log" 2>&1
-[ "$DB" = "CommercePulse" ] && docker compose up -d odoo >/dev/null 2>&1  # up, not start: takes a new image
+[[ "$DB" = "CommercePulse" ]] && docker compose up -d odoo >/dev/null 2>&1  # up, not start: takes a new image
 
 if grep -qE "CRITICAL|Failed to load registry|Traceback" "$log"; then
   echo "UPGRADE FAILED on ${DB}. Odoo kept the previous state. Error:" >&2

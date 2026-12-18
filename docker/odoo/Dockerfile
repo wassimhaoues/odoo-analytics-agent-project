@@ -8,7 +8,7 @@ COPY requirements.txt /tmp/vela-requirements.txt
 # --ignore-installed: pip cannot replace the Debian copies (typing_extensions, idna, h11), so
 # newer ones go first on the path and the Debian files stay untouched.
 # --no-deps + hashes: exactly the locked files, the same for every developer.
-RUN pip install --no-cache-dir --break-system-packages --ignore-installed \
+RUN pip install --no-cache-dir --only-binary :all: --break-system-packages --ignore-installed \
       --no-deps --require-hashes \
       -r /tmp/vela-requirements.txt \
     && python3 -c "import openai"
