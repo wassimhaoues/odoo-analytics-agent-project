@@ -1,8 +1,9 @@
-"""The Claude adapter, without any network: what we send, what we accept (plan 0003 §8)."""
+"""The OpenAI adapter, without any network: the real SDK on a fake connection (plan 0003 §8)."""
 import json
 from unittest.mock import patch
 
-import requests
+import httpx2
+from openai import OpenAI
 
 from odoo.addons.vela_ai_agent.services import llm
 from odoo.tests import BaseCase, tagged
@@ -11,22 +12,42 @@ KEY = "test-key"
 TOOL = {"name": "list_anomalies", "description": "Alerts", "parameters": {"type": "object"}}
 
 
-def answer(body, status=200):
-    response = requests.Response()
-    response.status_code = status
-    response._content = body if isinstance(body, bytes) else json.dumps(body).encode()
-    return response
+def call(call_id, arguments):
+    return {"type": "function_call", "id": f"fc_{call_id}", "call_id": call_id, "status": "completed",
+            "name": "list_anomalies", "arguments": arguments}
+
+
+def text(content):
+    return {"type": "message", "id": "msg_1", "role": "assistant", "status": "completed",
+            "content": [{"type": "output_text", "text": content, "annotations": []}]}
+
+
+def answer(*output, status="completed"):
+    return httpx2.Response(200, json={
+        "id": "resp_1", "object": "response", "created_at": 0, "model": "gpt-6.2-sol",
+        "status": status, "output": list(output), "tools": [], "tool_choice": "auto",
+        "parallel_tool_calls": True})
 
 
 @tagged("post_install", "-at_install", "vela")
-class TestClaude(BaseCase):
+class TestOpenAI(BaseCase):
 
     def _chat(self, result, messages=None, env=None):
         messages = messages or [{"role": "system", "content": "Rules"},
                                 {"role": "user", "content": "Why?"}]
-        env = {"VELA_AI_PROVIDER": "claude", "VELA_AI_API_KEY": KEY, "VELA_AI_MODEL": "", **(env or {})}
-        with patch.dict("os.environ", env), \
-                patch.object(requests, "post", side_effect=[result]) as self.post:
+        env = {"VELA_AI_PROVIDER": "openai", "VELA_AI_API_KEY": KEY, "VELA_AI_MODEL": "", **(env or {})}
+        self.requests = []
+
+        def connection(request):
+            self.requests.append(request)
+            if isinstance(result, Exception):
+                raise result
+            return result
+
+        def client(**kwargs):
+            return OpenAI(http_client=httpx2.Client(transport=httpx2.MockTransport(connection)), **kwargs)
+
+        with patch.dict("os.environ", env), patch.object(llm, "OpenAI", side_effect=client) as self.client:
             return llm.chat(messages, [TOOL], 12)
 
     def _fails(self, message, result, **kwargs):
@@ -35,35 +56,39 @@ class TestClaude(BaseCase):
         self.assertNotIn(KEY, str(caught.exception))
 
     def test_one_turn_with_two_tools(self):
-        content = [{"type": "thinking", "thinking": "", "signature": "abc"},
-                   {"type": "text", "text": "Let me look."},
-                   {"type": "tool_use", "id": "a", "name": "list_anomalies", "input": {"severity": "high"}},
-                   {"type": "tool_use", "id": "b", "name": "list_anomalies", "input": {}}]
-        reply = self._chat(answer({"stop_reason": "tool_use", "content": content}))
-        self.assertEqual(reply["tool_calls"][0],
-                         {"id": "a", "name": "list_anomalies", "arguments": {"severity": "high"}})
-        sent = self.post.call_args.kwargs
-        self.assertEqual(sent["timeout"], 12)
-        self.assertEqual(sent["json"]["system"], "Rules")
-        self.assertEqual(sent["json"]["tools"][0]["input_schema"], {"type": "object"})
+        reasoning = {"type": "reasoning", "id": "rs_1", "summary": [], "encrypted_content": "abc"}
+        reply = self._chat(answer(reasoning, call("a", '{"severity": "high"}'), call("b", "{broken")))
+        self.assertIsNone(reply["text"])
+        self.assertEqual(reply["tool_calls"], [
+            {"id": "a", "name": "list_anomalies", "arguments": {"severity": "high"}},
+            {"id": "b", "name": "list_anomalies", "arguments": "{broken"}])    # refused by the tool
+        self.assertEqual(self.client.call_args.kwargs["timeout"], 12)
+        sent = json.loads(self.requests[0].content)
+        self.assertEqual((sent["model"], sent["instructions"], sent["store"]),
+                         ("gpt-6.2-sol", "Rules", False))
+        self.assertEqual(sent["input"], [{"role": "user", "content": "Why?"}])
+        self.assertEqual(sent["tools"], [{"type": "function", "strict": False, **TOOL}])
 
-        reply = self._chat(answer({"stop_reason": "end_turn", "content": [{"type": "text", "text": "Hi"}]}), [
+        reply = self._chat(answer(text("Hi")), [
             {"role": "system", "content": "Rules"}, {"role": "user", "content": "Why?"},
             {"role": "assistant", **reply},
             {"role": "tool", "tool_call_id": "a", "content": "1"},
             {"role": "tool", "tool_call_id": "b", "content": "2"}])
         self.assertEqual((reply["text"], reply["tool_calls"]), ("Hi", []))
-        question, turn, results = self.post.call_args.kwargs["json"]["messages"]
-        self.assertEqual(question, {"role": "user", "content": "Why?"})
-        self.assertEqual(turn["content"], content)    # untouched, thinking included
-        self.assertEqual([block["tool_use_id"] for block in results["content"]], ["a", "b"])
+        sent = json.loads(self.requests[0].content)["input"]
+        self.assertEqual(sent[1]["encrypted_content"], "abc")    # its reasoning goes back
+        self.assertEqual([item["call_id"] for item in sent[2:]], ["a", "b", "a", "b"])
+        self.assertEqual(sent[4], {"type": "function_call_output", "call_id": "a", "output": "1"})
 
     def test_failures_are_clean(self):
         self._fails("is not set", None, env={"VELA_AI_API_KEY": ""})
         self._fails("unknown provider", None, env={"VELA_AI_PROVIDER": "other"})
-        self._fails("in time", requests.ReadTimeout("slow"))
-        self._fails("cannot be reached", requests.ConnectionError(f"key {KEY}"))
-        self._fails("401.*invalid", answer({"error": {"message": "invalid x-api-key"}}, 401))
-        self._fails("unreadable answer .502", answer(b"<html>", 502))
-        self._fails("unknown format", answer({"unexpected": 1}))
-        self._fails("refusal", answer({"stop_reason": "refusal", "content": []}))
+        self._fails("in time", httpx2.ReadTimeout("slow"))
+        self._fails("cannot be reached", httpx2.ConnectError(f"key {KEY}"))
+        error = {"message": f"Incorrect API key provided: {KEY}", "code": "invalid_api_key"}
+        self._fails("401, invalid_api_key", httpx2.Response(401, json={"error": error}))
+        self.assertEqual(len(self.requests), 1)    # no retry
+        self._fails("502, no detail", httpx2.Response(502, text="<html>"))
+        self._fails("unreadable|unknown format", httpx2.Response(200, text="<html>"))
+        self._fails("unknown format", httpx2.Response(200, json={"unexpected": 1}))
+        self._fails("incomplete", answer(status="incomplete"))

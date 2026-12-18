@@ -43,8 +43,8 @@ Not in scope (spec 01 §8): automatic purchasing, refunds, price changes, live s
 |---|---|---|
 | D1 | Where the loop runs | In the Odoo server (Python), with the rights of the user who asks |
 | D2 | Source of the numbers | `_snapshot()` only, never the tables or the gateway directly |
-| D3 | Framework | None: our own loop, HTTP calls with `requests` |
-| D4 | LLM | A provider interface and a mock first; the real provider is chosen in phase C |
+| D3 | Framework | None: our own loop, calls through the `openai` SDK (changed by ADR 0013) |
+| D4 | LLM | A provider interface and a mock first; then OpenAI `gpt-6.2-sol` (ADR 0013) |
 | D5 | What the agent can write | Only a proposal: a follow-up activity or a draft replenishment RFQ |
 | D6 | Roles | User asks, Manager approves |
 | D7 | Loop limits | 6 tool calls and 60 seconds per question |
@@ -71,6 +71,8 @@ Not in scope (spec 01 §8): automatic purchasing, refunds, price changes, live s
 - **Cost:** pipeline numbers are visible only when Odoo runs in bridge mode.
 
 ### D3. Framework or our own loop
+- **Changed on 2026-12-18 (ADR 0013):** the loop stays ours, but the calls go through the `openai`
+  SDK, in our own Odoo image. The text below is the first decision.
 - **Decision:** our own loop in Python, calling the LLM over HTTP with `requests`.
 - **Why:** `requests` is already in the Odoo image (2.31.0, checked 2026-12-15), so the image
   stays unmodified (ADR 0001). Limits, access rights and the trace stay in code we can read and
@@ -80,6 +82,7 @@ Not in scope (spec 01 §8): automatic purchasing, refunds, price changes, live s
 - **Cost:** we handle provider errors ourselves (timeout, malformed answer, quota).
 
 ### D4. Which LLM
+- **Chosen on 2026-12-18 (ADR 0013):** OpenAI, `gpt-6.2-sol`.
 - **Decision:** the loop talks to a small provider interface (§8). Phases A and B need no LLM.
   Phase C starts with a mock, then adds one real provider, chosen at that point.
 - **Why:** the mock is needed in every case: CI has no API key, and tests must give the same
@@ -117,6 +120,8 @@ Not in scope (spec 01 §8): automatic purchasing, refunds, price changes, live s
 - **To adjust:** the values are a starting point, to be tuned with the real provider in phase C.
 
 ### D8. Voice
+- **Changed on 2026-12-18 (ADR 0013):** phase E is wanted, with GPT-Live (`gpt-live-1.2`) in front of
+  the same loop. Text still comes first.
 - **Decision:** text first. Voice is phase E, only if the MVP is finished.
 - **Why:** spec 01 §8 puts live speech outside the MVP.
 
@@ -255,8 +260,9 @@ def chat(messages, tools, timeout):
 - **`mock`** (default): follows a script written in advance, chosen by the question. No network.
   The tools it calls are the real ones, so the numbers in its answers come from the database. The
   screen shows a "Mock AI" badge.
-- **`claude`:** the Anthropic Messages API, the first real adapter. It translates our format to
-  its API. Still to do before the choice is final (D4): the question list of §9 with a real key.
+- **`openai`:** the Responses API through the `openai` SDK, model `gpt-6.2-sol` (ADR 0013). It
+  translates our format to its API. Results of the question list of §9:
+  [docs/reports/ai-agent-questions.md](../reports/ai-agent-questions.md).
 
 Configuration in `.env`: `VELA_AI_PROVIDER` (`mock` by default), `VELA_AI_MODEL`,
 `VELA_AI_API_KEY`. `.env.example` gets empty placeholders, `docker-compose.yml` passes them on.
@@ -300,7 +306,7 @@ The results go in `docs/reports/`, for the report.
 | **B. Tools** | the five read tools, `propose_action`, validation, evidence | tool tests pass, still without any LLM |
 | **C. Agent** | provider interface, mock, loop, number check, AI Analyst screen; then the real provider | T4 works with the mock, then with the real provider |
 | **D. Control and dashboard** | approval actions, Approval Queue, Overview, "Ask the analyst" button | T5, FR-04 and the full demo work |
-| **E. Voice** (optional) | speech to text in front of the same loop | only after D |
+| **E. Voice** | GPT-Live in front of the same loop (ADR 0013) | a spoken question gives the same analysis as a written one |
 
 The addon depends on `vela_analytics` and `purchase`. Each phase is tried on `vela_test` before
 `CommercePulse`, and updates `README.md` and the roadmap in `.claude/CLAUDE.md`.
@@ -314,4 +320,4 @@ The addon depends on `vela_analytics` and `purchase`. Each phase is tried on `ve
 | Cost of the real provider | limits of D7, mock by default, real calls only by hand |
 | A question holds a database transaction for up to 60 s | acceptable for a few users; a background job if it becomes a problem |
 | Odoo is in local mode today, so it refuses the pipeline's results | switch to bridge mode before the combined demo |
-| **Open:** confirm the real LLM provider | the `claude` adapter is written; both developers confirm it with the question list of §9 |
+| **Open:** quality of the real LLM | OpenAI is chosen (ADR 0013); the question list of §9 measures it |

@@ -7,7 +7,7 @@
 #
 # What it does (idempotent, safe to re-run):
 #   1. creates .env and config/odoo.conf from the templates if missing (random secrets)
-#   2. pulls the pinned images, starts Postgres
+#   2. pulls Postgres, builds the Odoo image (pinned odoo:20.0 + docker/odoo), starts Postgres
 #   3. creates the DB exactly like the web form (country TN, en_US) if it doesn't exist
 #   4. installs vela_setup = every app + our addons + shared settings + catalog
 #   5. starts Odoo and checks the site answers
@@ -42,8 +42,9 @@ fi
 PGUSER_="$(grep ^POSTGRES_USER .env | cut -d= -f2)"
 PGPASS_="$(grep ^POSTGRES_PASSWORD .env | cut -d= -f2)"
 
-say "Pulling pinned images and starting Postgres"
-docker compose pull -q
+say "Pulling Postgres, building the Odoo image (docker/odoo), starting Postgres"
+docker compose pull -q db
+docker compose build -q odoo
 docker compose up -d db
 until docker compose exec -T db pg_isready -U "$PGUSER_" >/dev/null 2>&1; do sleep 1; done
 
