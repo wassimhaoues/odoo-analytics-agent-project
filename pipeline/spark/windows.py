@@ -6,6 +6,7 @@ Each event contributes (metric_key, segment, numerator, denominator) rows, summe
   events.<event>        all, device:<device>, source:<source>   count
   checkout_error_ratio  all, device:<device>                   checkout_error / checkout_started
   add_to_cart           product:<sku>                          count
+  product_view          product:<sku>                          count
   search_zero_results   all                                    searches with 0 results
 
 `aggregate` works on a batch or a streaming DataFrame (the stream adds the watermark and the
@@ -35,8 +36,9 @@ def contributions(events):
                             _row(lit("checkout_error_ratio"), segment, 0.0, 1.0)))
         items.append(F.when((event == "checkout_error") & segment.isNotNull(),
                             _row(lit("checkout_error_ratio"), segment, 1.0, 0.0)))
-    items.append(F.when((event == "add_to_cart") & F.col("product").isNotNull(),
-                        _row(lit("add_to_cart"), F.concat(lit("product:"), F.col("product")))))
+    for key in ("add_to_cart", "product_view"):
+        items.append(F.when((event == key) & F.col("product").isNotNull(),
+                            _row(lit(key), F.concat(lit("product:"), F.col("product")))))
     items.append(F.when((event == "search") & (F.col("search_results_count") == 0),
                         _row(lit("search_zero_results"), lit("all"))))
     return (events

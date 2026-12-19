@@ -66,6 +66,7 @@ class TestMetrics(TransactionCase):
         self.add("checkout_started", 20)
         self.add("checkout_error", 5, error_code="payment_error")
         self.add("add_to_cart", 3, sku="VT-TST-001")
+        self.add("product_view", 7, sku="VT-TST-001")
         self.add("search", 2, search_results_count=0)
         self.add("page_view", 4, synthetic=True)  # demo: other dataset
         self.compute()
@@ -74,6 +75,7 @@ class TestMetrics(TransactionCase):
         ratio = self.metric("checkout_error_ratio")
         self.assertEqual((ratio.numerator, ratio.denominator, ratio.value), (5, 20, 0.25))
         self.assertEqual(self.metric("add_to_cart", "product:VT-TST-001").value, 3)
+        self.assertEqual(self.metric("product_view", "product:VT-TST-001").value, 7)
         self.assertEqual(self.metric("search_zero_results").value, 2)
         self.assertFalse(self.metric("events.page_view"))
         self.assertEqual(self.metric("events.page_view", dataset="demo").value, 4)

@@ -92,10 +92,10 @@ class VelaAnalyticsMetric(models.Model):
         values = defaultdict(lambda: [0.0, 0.0])  # (key, segment) -> [numerator, denominator]
         _count_events(Event._read_group(domain, ["event", "device", "source"], ["__count"]),
                       values)
-        for sku, count in Event._read_group(domain + [("event", "=", "add_to_cart"),
-                                                      ("sku", "!=", False)],
-                                            ["sku"], ["__count"]):
-            values[("add_to_cart", f"product:{sku}")][0] = count
+        for event, sku, count in Event._read_group(
+                domain + [("event", "in", ("add_to_cart", "product_view")), ("sku", "!=", False)],
+                ["event", "sku"], ["__count"]):
+            values[(event, f"product:{sku}")][0] = count
         zero = Event.search_count(domain + [("event", "=", "search"),
                                             ("search_results_count", "=", 0)])
         if zero:

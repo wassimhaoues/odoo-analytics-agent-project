@@ -60,6 +60,8 @@
                         domain="[('metric_key', '=', 'checkout_error_ratio')]"/>
                 <filter string="Add to cart by product" name="adds"
                         domain="[('metric_key', '=', 'add_to_cart')]"/>
+                <filter string="Product views by product" name="views"
+                        domain="[('metric_key', '=', 'product_view')]"/>
                 <separator/>
                 <filter string="Window" name="filter_window" date="window_start"/>
                 <group>
