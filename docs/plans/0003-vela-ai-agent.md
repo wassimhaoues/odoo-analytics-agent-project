@@ -158,7 +158,7 @@ An allow-list of Python methods. No SQL, no `eval`, no free choice of model or f
 | `list_anomalies` | `since`, `until`, `alert_type`, `severity` | alerts with window, measured, baseline, threshold, sample size, rule |
 | `get_top_products` | `by`, `order`, `limit`, `since`, `until` | the products most or least added to the cart or viewed: 10 by default, 50 at most; `least` includes the products on sale with zero |
 | `find_products` | `query` | products by name, brand, category or SKU: SKU, stock; the categories when nothing is found |
-| `get_sales` | `category`, `sku`, `since`, `until` | confirmed Odoo orders: number, units, amount, per product; **no customer data**; simulated orders are not in it |
+| `get_sales` | `category`, `sku`, `since`, `until` | confirmed Odoo orders: number, units, amount, per product; **no customer data**; in demo data, what the simulated visitors bought, apart |
 | `get_sale_order` | `order_name` | date, state, lines, total; **no customer data** |
 | `get_product_availability` | `sku` (one, or several separated by commas) | on hand, free and forecast quantity, per variant; for several products, the total of all |
 | `get_purchase_status` | `sku` | open RFQs and orders, quantities, expected dates |

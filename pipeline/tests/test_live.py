@@ -32,6 +32,9 @@ def test_journeys_are_ordered_and_different():
         if "checkout_started" in events:
             assert events.index("add_to_cart") < events.index("checkout_started")
             assert events[-1] in ("checkout_error", "order_confirmed")
+        if events[-1] == "order_confirmed":    # what they buy is what they put in the cart
+            cart = steps[events.index("add_to_cart")][4]["product"]
+            assert steps[-1][4]["product"] == cart
 
 
 def test_failure_rate():
