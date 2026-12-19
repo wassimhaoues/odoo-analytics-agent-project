@@ -158,6 +158,7 @@ An allow-list of Python methods. No SQL, no `eval`, no free choice of model or f
 | `list_anomalies` | `since`, `until`, `alert_type`, `severity` | alerts with window, measured, baseline, threshold, sample size, rule |
 | `get_top_products` | `by`, `order`, `limit`, `since`, `until` | the products most or least added to the cart or viewed: 10 by default, 50 at most; `least` includes the products on sale with zero |
 | `find_products` | `query` | products by name, brand, category or SKU: SKU, stock; the categories when nothing is found |
+| `get_sales` | `category`, `sku`, `since`, `until` | confirmed Odoo orders: number, units, amount, per product; **no customer data**; simulated orders are not in it |
 | `get_sale_order` | `order_name` | date, state, lines, total; **no customer data** |
 | `get_product_availability` | `sku` (one, or several separated by commas) | on hand, free and forecast quantity, per variant; for several products, the total of all |
 | `get_purchase_status` | `sku` | open RFQs and orders, quantities, expected dates |
@@ -179,6 +180,7 @@ Rules for every tool:
 `find_products`, `get_top_products` and the 31 days were added on 2026-12-18, after the owner's
 first spoken test: people say "iPhone 15", not `VT-PHN-002`, and ask about the last month. Visitors
 are still not measured: the tool says that page views are not visitors.
+`get_sales` was added on 2026-12-19, for "how many phones did we sell today?".
 
 ## 5. Models
 
