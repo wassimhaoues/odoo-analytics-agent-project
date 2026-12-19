@@ -7,6 +7,7 @@ from datetime import datetime
 from common.schema import envelope_errors
 from conftest import PIPELINE, REPO
 from generator.__main__ import load_catalog
+from generator.build_catalog import theme_sku
 from generator.traffic import generate
 
 END = datetime(2026, 11, 15, 12, 0)
@@ -19,6 +20,14 @@ def run(scenario, **kw):
 def test_catalog_json_is_up_to_date():
     subprocess.run([sys.executable, str(PIPELINE / "generator" / "build_catalog.py"), "--check"],
                    check=True, cwd=REPO)
+
+
+def test_same_product_code_as_the_shop():
+    def sku(*variants):
+        return theme_sku({"sku": "VT-A-001", "variants": [{"values": values} for values in variants]})
+    assert sku() == "VT-A-001"
+    assert sku(["Black"]) == "VT-A-001-1"
+    assert sku(["Black", "Gray"]) == sku(["Black"], ["S", "M"]) == "VT-A-001"
 
 
 def test_every_envelope_valid_and_synthetic():

@@ -9,6 +9,8 @@
 #   ./scripts/pipeline.sh down           stop and remove the containers, keep the data
 #   ./scripts/pipeline.sh status         containers, gateway health, topic offsets, HDFS sizes
 #   ./scripts/pipeline.sh gen <args>     synthetic traffic, e.g. gen checkout_error_spike --seed 1
+#   ./scripts/pipeline.sh demo [args]    live simulated visitors, one by one (f = orders fail, q = quit)
+#   ./scripts/pipeline.sh watch          events arriving in Kafka, live (Ctrl+C to stop)
 #   ./scripts/pipeline.sh logs [svc]     follow logs
 #   ./scripts/pipeline.sh sql [args]     psql on analytics-db (read-only role), e.g. sql -c 'table v_alert'
 #   ./scripts/pipeline.sh batch [date…]  daily job now: these UTC dates (YYYY-MM-DD) or the due ones
@@ -155,6 +157,16 @@ case "$cmd" in
   gen)
     [ -f "$PIPE_ENV" ] || die "run '$0 up core' first"
     dc --profile tools run --rm --build generator "$@"
+    ;;
+  demo)
+    [ -f "$PIPE_ENV" ] || die "run '$0 up full' first"
+    dc --profile tools build -q generator
+    dc --profile tools run --rm --entrypoint python generator -m generator.live "$@"
+    ;;
+  watch)
+    tty=(); [[ -t 0 ]] || tty=(-T)
+    dc exec "${tty[@]}" kafka /opt/kafka/bin/kafka-console-consumer.sh \
+      --bootstrap-server localhost:9092 --topic "$TOPIC"
     ;;
   logs)
     dc "${PROFILES[@]}" logs -f --tail=100 "$@"
