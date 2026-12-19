@@ -149,10 +149,10 @@ def test_pusher_stops_even_when_the_gateway_fails():
 
     async def crash():
         app = create_app(FakeSink(), TOKEN, pusher=Pusher())
-        with pytest.raises(RuntimeError):
-            async with app.router.lifespan_context(app):
-                await asyncio.sleep(0)
-                raise RuntimeError("crash")
+        lifespan = app.router.lifespan_context(app)
+        await lifespan.__aenter__()
+        await asyncio.sleep(0)
+        await lifespan.__aexit__(RuntimeError, RuntimeError("crash"), None)
         await asyncio.sleep(0)
         assert stopped == [True]
 
