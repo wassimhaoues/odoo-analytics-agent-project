@@ -293,6 +293,73 @@ def get_sale_order(env, order_name):
     }
 
 
+def _find_category(env, name):
+    """By its exact name: "phone" alone would also match Headphones and Phone Cases."""
+    categories = env["product.public.category"].search([])
+    found = categories.filtered(lambda c: name.strip().lower() in (c.name.lower(), c.display_name.lower()))
+    if not found:
+        raise ToolError(f"category must be one of: {', '.join(categories.mapped('display_name'))}")
+    return found
+
+
+def get_sales(env, dataset, category=None, sku=None, since=None, until=None):
+    """Goods sold in confirmed orders, without anything about the customers (plan 0003 §6)."""
+    start, end = _parse_range(since, until)
+    domain = [("order_id.state", "=", "sale"), ("order_id.date_order", ">=", start),
+              ("order_id.date_order", "<", end), ("display_type", "=", False),
+              ("product_id.type", "=", "consu")]    # not the delivery, which is a service
+    if category:
+        domain.append(("product_id.public_categ_ids", "child_of", _find_category(env, category).ids))
+    if sku:
+        domain.append(("product_id", "in", _find_products(env, sku).ids))
+    lines = env["sale.order.line"].search(domain)
+    sku_of = env["vela.analytics.event"]._sku_of
+
+    def units(rows):
+        return _number(sum(row.product_uom_id._compute_quantity(row.product_uom_qty, row.product_id.uom_id)
+                           for row in rows))
+
+    def amounts(rows):
+        return {currency.name: _number(sum(group.mapped("price_total")))
+                for currency, group in rows.grouped("currency_id").items()}
+
+    products = sorted(({
+        "sku": sku_of(rows.product_id[:1])[0] or None,
+        "product": template.name,
+        "units": units(rows),
+        "amount": amounts(rows),
+    } for template, rows in lines.grouped(lambda row: row.product_id.product_tmpl_id).items()),
+        key=lambda product: (-product["units"], product["product"]))
+    all_orders = env.user.has_group("sales_team.group_sale_salesman_all_leads")
+    simulated = {}
+    if dataset == "demo":    # the demo visitors order too, but they create no Odoo order
+        snapshot = env["vela.analytics.metric"]._snapshot(dataset=dataset, since=start, until=end)
+        metrics = snapshot["metrics"].filtered(
+            lambda m: m.metric_key == "events.order_confirmed" and m.segment == "all")
+        simulated = {"simulated_orders": {
+            "orders": _number(sum(metrics.mapped("value"))) if metrics else None,
+            "measured_from": _iso(min(metrics.mapped("window_start"), default=None)),
+            "note": "demo visitors, all products together: which products they bought is not known",
+        }}
+    return {
+        "data": {
+            "source": "confirmed Odoo orders",
+            **simulated,
+            "scope": "all orders" if all_orders else "only the orders this user may read: say it",
+            "since": _iso(start),
+            "until": _iso(end),
+            "category": category,
+            "sku": sku,
+            "orders": len(lines.order_id),
+            "units_sold": units(lines),
+            "amount": amounts(lines),
+            "truncated": len(products) > MAX_ROWS,
+            "products": products[:MAX_ROWS],
+        },
+        "evidence": _evidence(lines.order_id),
+    }
+
+
 def find_products(env, query=None):
     """Products on sale by name, SKU or category; without a query, the categories of the shop."""
     Template, Category = env["product.template"], env["product.public.category"]
@@ -504,7 +571,8 @@ TOOLS = {
     "get_top_products": (
         get_top_products, "dataset",
         "Rank the products added to the cart, or viewed, over a period, with the count of each. Not "
-        "sales. most: total is the number of products counted. least: only products on sale now, "
+        "sales: those are in get_sales. "
+        "most: total is the number of products counted. least: only products on sale now, "
         "those with zero first; total is the number on sale, with_zero how many have none. Zero is "
         "only known since measured_from: say it. No product: nothing was measured, do not say zero. "
         "One product: use get_metric_window.",
@@ -523,6 +591,15 @@ TOOLS = {
         {"query": {"type": "string", "description": "One to three words in English, every word must "
                    "match: iphone 15, keyboard, lenovo. Empty: list the categories of the shop"}},
         []),
+    "get_sales": (
+        get_sales, "dataset",
+        "What the shop sold: confirmed orders, units and amount (tax included, delivery not), in "
+        "total and for each product, best sellers first. Returns are not deducted. 0 is a real "
+        "zero. In demo data, simulated_orders counts the orders of the demo visitors: for the "
+        "number of orders give it first, then the Odoo orders. Never use cart adds as sales.",
+        {"category": {"type": "string", "description":
+                      "Exact category name, like Smartphones. A wrong name returns the list"},
+         "sku": _SKU, **_PERIOD}, []),
     "get_sale_order": (
         get_sale_order, None,
         "Read one sales order: date, state, lines, total. Never returns customer data.",

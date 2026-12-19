@@ -207,6 +207,62 @@ class TestTools(TransactionCase):
         self.assertEqual((line["sku"], line["quantity"]), ("VT-TEST-001", 2))
         self._refused("no order", "get_sale_order", self._analysis(self.staff), order_name="NOPE")
 
+    def _order(self, date, quantities, confirm=True):
+        order = self.env["sale.order"].create({
+            "partner_id": self.env["res.partner"].create({"name": "Secret Person"}).id,
+            "order_line": [(0, 0, {"product_id": product.id, "product_uom_qty": quantity,
+                                   "price_unit": 50, "tax_ids": [(5,)]})
+                           for product, quantity in quantities]})
+        if confirm:
+            order.action_confirm()
+        order.date_order = date
+        return order
+
+    def test_sales(self):
+        Category, Product = self.env["product.public.category"], self.env["product.product"]
+        phones, headphones = Category.create([{"name": "Test phones"}, {"name": "Test headphones"}])
+        phone, headphone = Product.create([
+            {"name": "Phone", "default_code": "VT-TEST-201", "public_categ_ids": [(6, 0, phones.ids)]},
+            {"name": "Headphone", "default_code": "VT-TEST-202",
+             "public_categ_ids": [(6, 0, headphones.ids)]}])
+        delivery = Product.create({"name": "Delivery", "type": "service"})
+        first = self._order(NOON, [(phone, 2), (headphone, 5), (delivery, 1)])
+        second = self._order(NOON + timedelta(hours=1), [(phone, 1)])
+        self._order(NOON, [(phone, 10)], confirm=False)          # a cart, not a sale
+        self._order(NOON, [(phone, 20)])._action_cancel()
+        self._order(NOON + timedelta(days=3), [(phone, 40)])     # another day
+        staff = self._analysis(self.staff)
+
+        result = self._run("get_sales", staff, category="test PHONES", **DAY)
+        data = result["data"]
+        self.assertEqual((data["units_sold"], data["orders"], data["scope"]), (3, 2, "all orders"))
+        self.assertEqual(list(data["amount"].values()), [150])
+        self.assertEqual({item["id"] for item in result["evidence"]}, set((first + second).ids))
+        self.assertNotIn("secret", json.dumps(result).lower())
+
+        data = self._run("get_sales", staff, **DAY)["data"]
+        self.assertEqual([(p["sku"], p["units"]) for p in data["products"]],
+                         [("VT-TEST-202", 5), ("VT-TEST-201", 3)])
+        self.assertEqual((data["units_sold"], list(data["amount"].values())), (8, [400]))
+        self.assertEqual(self._run("get_sales", staff, sku="VT-TEST-202", **DAY)["data"]["units_sold"], 5)
+        data = self._run("get_sales", staff, sku="VT-TEST-001", **DAY)["data"]
+        self.assertEqual((data["units_sold"], data["orders"], data["products"]), (0, 0, []))
+
+        # Demo visitors order too, without an Odoo order. Never shown in real data
+        self.assertEqual(data["simulated_orders"]["orders"], None)
+        self._metric(0, 7, key="events.order_confirmed")
+        self.assertEqual(self._run("get_sales", staff, **DAY)["data"]["simulated_orders"]["orders"], 7)
+        real = self._run("get_sales", self._analysis(self.staff, "real"), **DAY)["data"]
+        self.assertNotIn("simulated_orders", real)
+        self.assertEqual(real["units_sold"], 8)
+
+        self._refused("one of: .*Test phones", "get_sales", staff, category="phone", **DAY)
+        self._refused("access denied", "get_sales", **DAY)
+        own_orders = new_test_user(self.env, "ai_seller",
+                                   "vela_ai_agent.group_ai_user,sales_team.group_sale_salesman")
+        self.assertIn("only the orders", self._run(
+            "get_sales", self._analysis(own_orders), **DAY)["data"]["scope"])
+
     def test_find_products(self):
         category = self.env["product.public.category"].create({"name": "Test keypads"})
         self.product.is_published = True

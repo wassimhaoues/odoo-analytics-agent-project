@@ -56,6 +56,8 @@ function finding({ tool, arguments: args, result }) {
         }
         case "find_products":
             return [_t("Products found"), result.total];
+        case "get_sales":
+            return [result.category ? _t("Sold: %s", result.category) : _t("Units sold"), result.units_sold];
         case "get_sale_order":
             return [_t("Order read"), args.order_name];
         case "get_product_availability":

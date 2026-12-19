@@ -123,6 +123,10 @@ class TestAgent(TransactionCase):
         self.assertEqual(check("1,234.5 units on 9/12/2026", {"total": 1234.5}), [])
         self.assertEqual(check("30% more", {"count": 30}), ["30%"])    # a count is not a percentage
         self.assertEqual(check("7 and 7", {}), ["7"])
+        # French thousands; two numbers side by side stay two; an invented one is still reported
+        self.assertEqual(check("8 796 TND, 22\u202f493,5 TND", {"a": 8796, "b": 22493.5}), [])
+        self.assertEqual(check("5 123", {"a": 5, "b": 123}), [])
+        self.assertEqual(check("7 796 TND", {"a": 8796}), ["7", "796"])
 
     # ---- the LLM is tricked ---------------------------------------------------------------
 
