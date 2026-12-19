@@ -38,7 +38,9 @@ def test_every_envelope_valid_and_synthetic():
 
 
 def test_same_seed_same_events():
-    assert run("normal", minutes=15, volume=3) == run("normal", minutes=15, volume=3)
+    first = run("normal", minutes=15, volume=3)
+    second = run("normal", minutes=15, volume=3)
+    assert first == second
 
 
 def test_window_bounds():

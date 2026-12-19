@@ -77,7 +77,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install (pinned, wheels only)
-        run: pip install --quiet --only-binary ":all:" -r pipeline/requirements-dev.txt
+        run: pip install --quiet --only-binary ":all:" --require-hashes -r pipeline/requirements-dev.txt
 
       - name: pytest (schema parity with Odoo, gateway contract, generator, catalog.json fresh)
         run: python -m pytest -q pipeline/tests

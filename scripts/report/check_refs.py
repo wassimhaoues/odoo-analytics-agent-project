@@ -85,7 +85,8 @@ def check_doi(e):
     _, body = get("https://api.crossref.org/works/" + urllib.parse.quote(e["doi"]))
     msg = json.loads(body)["message"]
     title = " ".join((msg.get("title") or [""])[:1] + (msg.get("subtitle") or [])[:1])
-    year = (msg.get("issued", {}).get("date-parts") or [[None]])[0][0]
+    date = (msg.get("issued", {}).get("date-parts") or [[]])[0]
+    year = date[0] if date else None
     r = ratio(e.get("title", ""), title)
     ok = r > THRESHOLD and (not year or str(year) == e.get("year", str(year)))
     return ok, f"crossref ratio={r} year={year}: {title[:70]}"

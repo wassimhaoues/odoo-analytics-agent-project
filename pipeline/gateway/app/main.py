@@ -137,9 +137,11 @@ def create_app(sink, token, reader=None, snapshot_token=None, pusher=None):
     @contextlib.asynccontextmanager
     async def lifespan(_app):
         task = asyncio.create_task(pusher.run()) if pusher else None
-        yield
-        if task:
-            task.cancel()
+        try:
+            yield
+        finally:
+            if task:
+                task.cancel()
 
     app = FastAPI(title="vela gateway", docs_url=None, redoc_url=None, openapi_url=None,
                   lifespan=lifespan)

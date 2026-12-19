@@ -135,3 +135,25 @@ def test_pusher_needs_url_token_and_db():
                        ("PUSHER_DB_URL", "postgresql://gateway_pusher:@analytics-db/analytics"),
                        ("VELA_PUSH", "0")):
         assert build_pusher({**env, key: value}) is None, key
+
+
+def test_pusher_stops_even_when_the_gateway_fails():
+    stopped = []
+
+    class Pusher:
+        async def run(self):
+            try:
+                await asyncio.Event().wait()
+            finally:
+                stopped.append(True)
+
+    async def crash():
+        app = create_app(FakeSink(), TOKEN, pusher=Pusher())
+        lifespan = app.router.lifespan_context(app)
+        await lifespan.__aenter__()
+        await asyncio.sleep(0)
+        await lifespan.__aexit__(RuntimeError, RuntimeError("crash"), None)
+        await asyncio.sleep(0)
+        assert stopped == [True]
+
+    asyncio.run(crash())
