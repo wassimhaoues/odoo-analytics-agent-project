@@ -25,7 +25,10 @@ docs/plans/0003-vela-ai-agent.md, ADR 0012 and 0013.
     ],
     "assets": {
         "web.assets_backend": [
+            "vela_ai_agent/static/src/dataset.js",
             "vela_ai_agent/static/src/analyst/voice_call.js",
+            "vela_ai_agent/static/src/analyst/orb.js",
+            "vela_ai_agent/static/src/analyst/analyst.scss",
             "vela_ai_agent/static/src/analyst/analyst.js",
             "vela_ai_agent/static/src/analyst/analyst.xml",
             "vela_ai_agent/static/src/overview/overview.js",

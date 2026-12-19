@@ -156,7 +156,7 @@ An allow-list of Python methods. No SQL, no `eval`, no free choice of model or f
 |---|---|---|
 | `get_metric_window` | `metric_key`, `since`, `until`, `segment` | total, peak, source, freshness; values per 5-minute window, or per day over 24 h |
 | `list_anomalies` | `since`, `until`, `alert_type`, `severity` | alerts with window, measured, baseline, threshold, sample size, rule |
-| `get_top_products` | `since`, `until` | the 10 products most added to the cart |
+| `get_top_products` | `by`, `order`, `limit`, `since`, `until` | the products most or least added to the cart or viewed: 10 by default, 50 at most; `least` includes the products on sale with zero |
 | `find_products` | `query` | products by name, brand, category or SKU: SKU, stock; the categories when nothing is found |
 | `get_sale_order` | `order_name` | date, state, lines, total; **no customer data** |
 | `get_product_availability` | `sku` (one, or several separated by commas) | on hand, free and forecast quantity, per variant; for several products, the total of all |

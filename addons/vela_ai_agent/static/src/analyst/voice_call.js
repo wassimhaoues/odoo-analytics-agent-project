@@ -4,6 +4,9 @@ const QUIET_MS = 600; // no new word for this long: the question is complete
 const MAX_WAIT_MS = 3000;
 const CLOSE_MS = 3000;
 const CHECK_MS = 5000;
+const LEVEL_MS = 100;
+const SPEAKING_LEVEL = 0.04;
+const SPEAKING_HOLD_MS = 700; // a short breath is not the end of the sentence
 // Every minute is paid: an abandoned call ends by itself
 const MAX_SILENCE_MS = 2 * 60 * 1000;
 const MAX_CALL_MS = 10 * 60 * 1000;
@@ -13,7 +16,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 /**
  * One voice conversation with GPT-Live over WebRTC. It speaks and listens; when it needs an
  * answer ("delegation"), we give the words it heard to `answer` and it says the result.
- * `on` holds the callbacks: connect, answer, onState, onHeard, onSaid, onError.
+ * `on` holds the callbacks: connect, answer, onState, onHeard, onSaid, onSpeaking, onError.
  */
 export class VoiceCall {
     constructor(on) {
@@ -24,6 +27,7 @@ export class VoiceCall {
         this.queue = Promise.resolve();
         this.waiting = 0;
         this.closed = false;
+        this.meters = {};
     }
 
     async start() {
@@ -45,11 +49,14 @@ export class VoiceCall {
         if (this.closed) {
             return this.release(); // ended while the browser was asking for the microphone
         }
+        this.measure("listening", this.microphone);
+        this.levelTimer = setInterval(() => this.checkSpeaking(), LEVEL_MS);
         this.peer = new RTCPeerConnection();
         this.audio = new Audio();
         this.audio.autoplay = true;
         this.peer.addEventListener("track", (ev) => {
             this.audio.srcObject = new MediaStream([ev.track]);
+            this.measure("speaking", this.audio.srcObject);
         });
         this.peer.addEventListener("connectionstatechange", () => {
             if (this.peer.connectionState === "failed") {
@@ -68,6 +75,41 @@ export class VoiceCall {
         const { sdp } = await this.on.connect(this.peer.localDescription.sdp);
         if (!this.closed) {
             await this.peer.setRemoteDescription({ type: "answer", sdp });
+        }
+    }
+
+    /** Follow the loudness of a stream, for the picture only: the call works without it. */
+    measure(name, stream) {
+        try {
+            this.sound ||= new AudioContext();
+            const analyser = this.sound.createAnalyser();
+            analyser.fftSize = 512;
+            this.sound.createMediaStreamSource(stream).connect(analyser);
+            this.meters[name] = { analyser, samples: new Uint8Array(analyser.fftSize) };
+        } catch {
+            delete this.meters[name];
+        }
+    }
+
+    /** Loudness from 0 to 1 of the user ("listening") or of the voice ("speaking"). */
+    level(name) {
+        const meter = this.meters[name];
+        if (!meter) {
+            return 0;
+        }
+        meter.analyser.getByteTimeDomainData(meter.samples);
+        const squares = meter.samples.reduce((sum, sample) => sum + ((sample - 128) / 128) ** 2, 0);
+        return Math.min(1, Math.sqrt(squares / meter.samples.length) * 4);
+    }
+
+    checkSpeaking() {
+        if (this.level("speaking") > SPEAKING_LEVEL) {
+            this.lastSound = Date.now();
+        }
+        const speaking = Date.now() - (this.lastSound || 0) < SPEAKING_HOLD_MS;
+        if (speaking !== this.speaking) {
+            this.speaking = speaking;
+            this.on.onSpeaking(speaking);
         }
     }
 
@@ -182,6 +224,10 @@ export class VoiceCall {
         }
         this.released = this.closed = true;
         clearInterval(this.timer);
+        clearInterval(this.levelTimer);
+        this.sound?.close();
+        this.meters = {};
+        this.on.onSpeaking(false);
         this.microphone?.getTracks().forEach((track) => track.stop());
         this.peer?.close();
         if (this.audio) {

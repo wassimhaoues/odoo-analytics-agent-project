@@ -1,118 +1,138 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <templates xml:space="preserve">
-    <t t-name="vela_ai_agent.Analyst">
-        <div class="o_action h-100 overflow-auto bg-view">
-            <div class="container py-4" style="max-width: 60rem;">
-                <div class="d-flex align-items-center gap-2 mb-3">
-                    <h2 class="mb-0">AI Analyst</h2>
-                    <span t-if="this.state.provider.provider === 'mock'"
-                          class="badge text-bg-warning">Mock AI: scripted answers</span>
-                    <span t-else="" class="badge text-bg-info" t-out="this.state.provider.model"/>
-                </div>
+    <t t-name="vela_ai_agent.Orb">
+        <canvas class="va_orb" width="1000" height="1000" aria-hidden="true" t-ref="this.canvas"/>
+    </t>
 
-                <label for="vela_ai_question" class="form-label">Your question</label>
-                <textarea id="vela_ai_question" class="form-control" rows="3" maxlength="1000"
-                          t-model.proxy="this.state.question" t-on-keydown="this.onKeydown"
-                          t-att-disabled="this.state.busy"
-                          placeholder="Why are checkouts failing?"/>
-                <div class="form-text">
-                    The question is sent to the AI provider: do not write personal data in it.
+    <!-- What stands behind an answer: warnings, proposal, records, tool calls -->
+    <t t-name="vela_ai_agent.AnalystProof">
+        <div t-if="card.error" class="va_note va_bad" role="alert">
+            The question was not answered: <t t-out="card.error"/>
+        </div>
+        <div t-if="card.unverified_numbers" class="va_note" role="alert">
+            Check these numbers, they are not in the data the analyst read:
+            <strong t-out="card.unverified_numbers"/>
+        </div>
+        <div t-if="card.stale" class="va_note" role="alert">
+            The numbers behind this answer were out of date.
+        </div>
+
+        <div t-foreach="card.proposal" t-as="proposal" t-key="proposal.id" class="va_proposal">
+            <small>Proposal: <t t-out="this.kind(proposal)"/></small>
+            <p t-out="proposal.reason"/>
+            <button class="va_btn va_dark"
+                    t-on-click="() => this.open('vela.ai.proposal', [proposal.id], 'Proposal')">
+                Open the proposal
+            </button>
+            <span>Nothing is done until a manager approves it.</span>
+        </div>
+
+        <div class="va_proof">
+            <button t-foreach="card.evidence" t-as="group" t-key="group.model" class="va_chip"
+                    t-on-click="() => this.open(group.model, group.ids, group.label)">
+                <t t-out="group.label"/> (<t t-out="group.ids.length"/>)
+            </button>
+            <span t-if="!card.evidence.length">No record was used.</span>
+            <span>
+                <t t-if="card.source"><t t-out="this.source(card)"/>, <t t-out="card.dataset"/> data. </t>
+                <t t-if="card.computed_at">Computed on <t t-out="this.date(card.computed_at)"/>. </t>
+                <t t-out="card.model || card.provider"/>, <t t-out="card.duration.toFixed(1)"/> s.
+            </span>
+        </div>
+        <details class="va_details">
+            <summary>What the analyst did: <t t-out="(card.tool_trace || []).length"/> tool calls</summary>
+            <div t-foreach="card.tool_trace || []" t-as="step" t-key="step_index">
+                <code t-out="step.tool"/> <span><t t-out="step.seconds"/> s</span>
+                <pre t-out="this.json({ arguments: step.arguments, result: step.result })"/>
+            </div>
+        </details>
+    </t>
+
+    <t t-name="vela_ai_agent.Analyst">
+        <div class="o_action o_vela_analyst" t-att-data-stage="this.stage">
+            <header class="va_top">
+                <h2>AI Analyst</h2>
+                <span t-if="this.state.provider.provider === 'mock'" class="va_badge va_warn">Mock AI: scripted answers</span>
+                <span t-else="" class="va_badge" t-out="this.state.provider.model"/>
+                <div class="va_switch" role="group" aria-label="Data">
+                    <button t-foreach="[['real', 'Real data'], ['demo', 'Demo data']]" t-as="choice" t-key="choice[0]"
+                            t-att-aria-pressed="this.state.dataset === choice[0] ? 'true' : 'false'"
+                            t-att-disabled="this.state.busy" t-on-click="() => this.chooseDataset(choice[0])"
+                            t-out="choice[1]"/>
                 </div>
-                <div class="d-flex align-items-center gap-2 my-3">
-                    <label for="vela_ai_dataset" class="form-label mb-0">Data</label>
-                    <select id="vela_ai_dataset" class="form-select w-auto"
-                            t-model.proxy="this.state.dataset" t-att-disabled="this.state.busy">
-                        <option value="real">Real</option>
-                        <option value="demo">Demo</option>
-                    </select>
-                    <button class="btn btn-primary" t-on-click="() => this.ask()"
+            </header>
+
+            <main class="va_stage">
+                <section class="va_voice">
+                    <Orb mood="this.mood" level="(mood) => this.level(mood)"/>
+                    <p class="va_mood" role="status" t-out="this.moodText"/>
+                    <p t-if="this.state.call and this.state.said" class="va_said" dir="auto" t-out="this.state.said"/>
+                </section>
+
+                <section class="va_talk">
+                    <div t-if="this.stage === 'hello'" class="va_hello">
+                        <h1>Now, just ask.</h1>
+                        <p>It checks the data of your shop, then it answers<t t-if="this.state.provider.voice">, in text or with its voice</t>.</p>
+                    </div>
+                    <t t-else="">
+                        <p class="va_who">You</p>
+                        <p class="va_question" dir="auto" t-out="this.pending || this.current.question"/>
+                        <p t-if="this.state.asking" class="va_wait">It does not guess. It looks at your data.</p>
+                    </t>
+
+                    <div t-if="this.state.error" class="va_note va_bad" role="alert" t-out="this.state.error"/>
+
+                    <article t-if="this.current" t-key="this.current.id" class="va_answer">
+                        <t t-set="card" t-value="this.current"/>
+                        <div t-if="this.findings(card).length" class="va_findings">
+                            <div t-foreach="this.findings(card)" t-as="found" t-key="found_index" t-attf-style="--n:{{found_index}}">
+                                <span t-out="found[0]"/><b t-out="found[1]"/>
+                            </div>
+                        </div>
+                        <t t-if="card.answer">
+                            <p class="va_who va_ai">The agent</p>
+                            <p class="va_words" dir="auto" t-att-data-size="this.size(card)"><t
+                                t-foreach="this.words(card)" t-as="word" t-key="word_index"><t
+                                t-if="word.space" t-out="word.text"/><span t-else=""
+                                t-att-class="word.number ? 'va_number' : ''" t-attf-style="--n:{{word_index / 2}}"
+                                t-out="word.text"/></t></p>
+                        </t>
+                        <t t-call="vela_ai_agent.AnalystProof"/>
+                    </article>
+
+                    <section t-if="this.earlier.length" class="va_earlier">
+                        <h3>Earlier</h3>
+                        <details t-foreach="this.earlier" t-as="card" t-key="card.id">
+                            <summary dir="auto" t-out="card.question"/>
+                            <p t-if="card.answer" class="va_old" dir="auto" t-out="card.answer"/>
+                            <t t-call="vela_ai_agent.AnalystProof"/>
+                        </details>
+                    </section>
+                </section>
+            </main>
+
+            <footer class="va_bar">
+                <div class="va_ask">
+                    <textarea aria-label="Your question" rows="1" maxlength="1000" dir="auto"
+                              t-model.proxy="this.state.question" t-on-keydown="this.onKeydown"
+                              t-att-disabled="this.state.busy" placeholder="Why are orders failing?"/>
+                    <button class="va_btn va_dark" t-on-click="() => this.ask()"
                             t-att-disabled="this.state.busy or !this.state.question.trim()">Ask</button>
                     <t t-if="this.state.provider.voice">
-                        <button t-if="!this.state.call" class="btn btn-secondary"
-                                t-on-click="() => this.startCall()" t-att-disabled="this.state.busy">
-                            <i class="fa fa-microphone" aria-hidden="true"/> Talk
+                        <button t-if="!this.state.call" class="va_btn va_main" t-on-click="() => this.startCall()"
+                                t-att-disabled="this.state.busy">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg> Talk
                         </button>
-                        <button t-else="" class="btn btn-danger" t-on-click="() => this.call.close()">
-                            <i class="fa fa-stop" aria-hidden="true"/> End the conversation
+                        <button t-else="" class="va_btn va_stop" t-on-click="() => this.call.close()">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg> End
                         </button>
                     </t>
                 </div>
-                <div t-if="this.state.provider.voice and !this.state.call" class="form-text mb-3">
-                    Talk: your voice is sent to OpenAI. Do not say personal data. It can only propose
-                    an action, a manager still approves it on the screen.
-                </div>
-
-                <div t-if="this.state.call" class="alert alert-info">
-                    <div role="status" class="fw-bold">
-                        <t t-if="this.state.call === 'connecting'">Connecting…</t>
-                        <t t-elif="this.state.call === 'reading'">The analyst is reading the data…</t>
-                        <t t-else="">Listening. Ask your question.</t>
-                    </div>
-                    <div t-if="this.state.heard" class="text-break">You: <t t-out="this.state.heard"/></div>
-                    <div t-if="this.state.said" class="text-break">Voice: <t t-out="this.state.said"/></div>
-                    <div class="small">The numbers to trust are in the written answer below.</div>
-                </div>
-
-                <div t-if="this.state.busy" class="alert alert-info" role="status">
-                    The analyst is reading the data. This can take up to a minute.
-                </div>
-                <div t-if="this.state.error" class="alert alert-danger" role="alert"
-                     t-out="this.state.error"/>
-
-                <div t-foreach="this.state.cards" t-as="card" t-key="card.id" class="card mb-3">
-                    <div class="card-body">
-                        <h4 class="text-break" t-out="card.question"/>
-                        <div t-if="card.error" class="alert alert-danger" role="alert">
-                            The question was not answered: <t t-out="card.error"/>
-                        </div>
-                        <div t-if="card.unverified_numbers" class="alert alert-warning" role="alert">
-                            Check these numbers, they are not in the data the analyst read:
-                            <strong t-out="card.unverified_numbers"/>
-                        </div>
-                        <div t-if="card.stale" class="alert alert-warning" role="alert">
-                            The numbers behind this answer were out of date.
-                        </div>
-                        <p t-if="card.answer" class="fs-5 text-break" style="white-space: pre-wrap;"
-                           t-out="card.answer"/>
-
-                        <div t-foreach="card.proposal" t-as="proposal" t-key="proposal.id"
-                             class="alert alert-info d-flex align-items-center gap-2">
-                            <div class="flex-grow-1">
-                                <strong t-out="this.kind(proposal)"/>: <t t-out="proposal.reason"/>
-                                <div class="small">Nothing is done until a manager approves it.</div>
-                            </div>
-                            <button class="btn btn-secondary"
-                                    t-on-click="() => this.open('vela.ai.proposal', [proposal.id], 'Proposal')">
-                                Open the proposal
-                            </button>
-                        </div>
-
-                        <h5 class="mt-3">Evidence</h5>
-                        <p t-if="!card.evidence.length" class="text-muted">No record was used.</p>
-                        <div class="d-flex flex-wrap gap-2">
-                            <button t-foreach="card.evidence" t-as="group" t-key="group.model"
-                                    class="btn btn-secondary btn-sm"
-                                    t-on-click="() => this.open(group.model, group.ids, group.label)">
-                                <t t-out="group.label"/> (<t t-out="group.ids.length"/>)
-                            </button>
-                        </div>
-                        <div class="text-muted small mt-2">
-                            <t t-if="card.source">Source: <t t-out="this.source(card)"/>. </t>
-                            <t t-if="card.computed_at">Computed on <t t-out="this.date(card.computed_at)"/>. </t>
-                            <t t-if="card.source">Data: <t t-out="card.dataset"/>. </t>Answered by <t t-out="card.provider"/>
-                            (<t t-out="card.model"/>) in <t t-out="card.duration.toFixed(1)"/> s.
-                        </div>
-                        <details class="mt-2">
-                            <summary>What the analyst did: <t t-out="(card.tool_trace || []).length"/> tool calls</summary>
-                            <div t-foreach="card.tool_trace || []" t-as="step" t-key="step_index" class="mt-2">
-                                <code t-out="step.tool"/> <span class="text-muted small"><t t-out="step.seconds"/> s</span>
-                                <pre class="small border rounded p-2 mb-0 overflow-auto" style="max-height: 20rem;"
-                                     t-out="this.json({ arguments: step.arguments, result: step.result })"/>
-                            </div>
-                        </details>
-                    </div>
-                </div>
-            </div>
+                <p>
+                    Your question<t t-if="this.state.provider.voice"> and your voice</t> go to the AI provider: no personal data.
+                    It can only propose an action, a manager approves it.<t t-if="this.state.call"> The numbers to trust are the written ones.</t>
+                </p>
+            </footer>
         </div>
     </t>
 </templates>
