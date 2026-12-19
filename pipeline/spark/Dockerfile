@@ -4,7 +4,8 @@ FROM apache/spark:4.3.0-java21-python3@sha256:3dedc5c8665a6f472e2f0a3a828207a79a
 USER root
 # Kafka source for Structured Streaming and the two dependencies Spark doesn't ship
 # (spark-sql-kafka 4.3.0 pom). Pinned and checksummed at build time, never fetched at job start.
-ARG MAVEN=https://repo1.maven.org/maven2
+# Google's mirror of Maven Central: repo1.maven.org sometimes refuses GitHub's runners
+ARG MAVEN=https://maven-central.storage-download.googleapis.com/maven2
 ADD --chmod=644 --checksum=sha256:3e458fbf575e8bcdb58f2f3b1a6c51b60e47a75c627f242bc6911fb04de6939b \
   ${MAVEN}/org/apache/spark/spark-sql-kafka-0-10_2.13/4.3.0/spark-sql-kafka-0-10_2.13-4.3.0.jar /opt/spark/jars/
 ADD --chmod=644 --checksum=sha256:e36eeca0a3950518567fa8d744e9948880fdc79a478baadad00e305d145d97c9 \
