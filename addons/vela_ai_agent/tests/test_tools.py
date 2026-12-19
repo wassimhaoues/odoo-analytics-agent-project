@@ -245,6 +245,50 @@ class TestTools(TransactionCase):
             {"sku": "VT-GONE-001", "product": None, "added_to_cart": 4}])
         self.assertEqual(len(result["evidence"]), 3)
 
+    def test_most_viewed_products(self):
+        self._metric(0, 9, key="add_to_cart", segment="product:VT-GONE-001")
+        self._metric(0, 6, key="product_view", segment="product:VT-TEST-001")
+        self._metric(5, 2, key="product_view", segment="product:VT-TEST-001")
+        result = self._run("get_top_products", by="views", **DAY)
+        self.assertEqual(result["data"]["ranked_by"], "views")
+        self.assertEqual(result["data"]["products"], [
+            {"sku": "VT-TEST-001", "product": "Test laptop", "views": 8}])
+        data = self._run("get_metric_window", metric_key="product_view",
+                         segment="product:VT-TEST-001", **DAY)["data"]
+        self.assertEqual(data["total"], {"value": 8})
+        self._refused("by must be one of", "get_top_products", by="sales", **DAY)
+
+    def test_number_of_ranked_products(self):
+        for i in range(12):
+            self._metric(0, 20 - i, key="product_view", segment=f"product:VT-GONE-{i:03}")
+        data = self._run("get_top_products", by="views", **DAY)["data"]
+        self.assertEqual((len(data["products"]), data["total"], data["truncated"]), (10, 12, True))
+        data = self._run("get_top_products", by="views", limit=50, **DAY)["data"]
+        self.assertEqual((len(data["products"]), data["truncated"]), (12, False))
+        self._refused("above zero", "get_top_products", limit=0, **DAY)
+        self._refused("between 1 and 50", "get_top_products", limit=51, **DAY)
+
+    def test_least_viewed_products(self):
+        """Zero is said for a product on sale, never when nothing was measured."""
+        self.env["product.template"].search([("is_published", "=", True)]).is_published = False
+        seen, unseen, _hidden = self.env["product.template"].create([
+            {"name": name, "default_code": sku, "is_published": published, "sale_ok": True}
+            for name, sku, published in (("Seen", "VT-TEST-101", True), ("Unseen", "VT-TEST-102", True),
+                                         ("Hidden", "VT-TEST-103", False))])
+        least = {"by": "views", "order": "least", **DAY}
+        self.assertEqual(self._run("get_top_products", **least)["data"]["products"], [])
+
+        self._metric(0, 6, key="product_view", segment=f"product:{seen.default_code}")
+        self._metric(0, 1, key="product_view", segment="product:VT-GONE-001")
+        result = self._run("get_top_products", **least)
+        self.assertEqual(result["data"]["products"], [
+            {"sku": "VT-TEST-102", "product": "Unseen", "views": 0},
+            {"sku": "VT-TEST-101", "product": "Seen", "views": 6}])
+        self.assertEqual((result["data"]["total"], result["data"]["with_zero"]), (2, 1))
+        self.assertEqual(result["evidence"][0], {"model": "product.template", "id": unseen.id})
+        self.assertEqual(result["evidence"][1]["model"], "vela.analytics.metric")
+        self._refused("order must be one of", "get_top_products", order="worst", **DAY)
+
     def test_availability(self):
         self.env["stock.quant"]._update_available_quantity(
             self.product, self.env.ref("stock.stock_location_stock"), 7)

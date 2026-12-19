@@ -219,6 +219,10 @@
     ["2025-03-01T11:05:00", "real", "events.checkout_error", "device:mobile", 2.0, 0.0],
     ["2025-03-01T11:05:00", "real", "events.page_view", "all", 1.0, 0.0],
     ["2025-03-01T11:05:00", "real", "events.page_view", "device:mobile", 1.0, 0.0],
-    ["2025-03-01T11:05:00", "real", "events.page_view", "source:instagram", 1.0, 0.0]
+    ["2025-03-01T11:05:00", "real", "events.page_view", "source:instagram", 1.0, 0.0],
+    ["2025-03-01T11:05:00", "real", "events.product_view", "all", 2.0, 0.0],
+    ["2025-03-01T11:05:00", "real", "events.product_view", "device:mobile", 2.0, 0.0],
+    ["2025-03-01T11:05:00", "real", "events.product_view", "source:instagram", 2.0, 0.0],
+    ["2025-03-01T11:05:00", "real", "product_view", "product:VT-LAP-001", 2.0, 0.0]
   ]
 }

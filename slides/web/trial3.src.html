@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CommercePulse: trial slides, version 3</title>
+<style>
+/*FONTS*/
+/* === THEME === */
+:root{--night:#071a1f;--deep:#0b2a31;--cream:#fff4e0;--mist:#a9c6c6;--orange:#ff6a2b;--amber:#ffc14d;--mint:#6fe0ca;--stage-bg:var(--night);--slide-bg:var(--night);
+--display:'Bricolage Grotesque Variable',sans-serif;--body:'Figtree Variable',sans-serif;--out:cubic-bezier(.16,1,.3,1);--inout:cubic-bezier(.65,0,.35,1)}
+*{box-sizing:border-box;margin:0;padding:0}
+/*BASE*/
+body{font-family:var(--body);color:var(--cream);cursor:default}
+.slide{transition:opacity .7s var(--out)}
+h2{font:700 100px/1.0 var(--display);letter-spacing:-.025em;text-wrap:balance}
+.part{font-size:30px;font-weight:600;color:var(--amber);margin-bottom:26px}
+.fade{opacity:0;transform:translateY(26px);transition:opacity .7s var(--out),transform .7s var(--out)}
+.on{opacity:1;transform:none}
+svg text{font-family:var(--display);font-weight:700}
+.pageno{position:absolute;right:60px;bottom:44px;font-size:26px;color:var(--mist);z-index:5}
+/* === SLIDE 3: THE MORNING === */
+#morning{background:radial-gradient(900px 620px at 1330px 470px,#8a4a2b66,transparent 70%),radial-gradient(1500px 900px at 1400px 700px,#17505c 0,transparent 72%),var(--night)}
+#morning>svg{position:absolute;inset:0;max-width:none;max-height:none}
+#morning .copy{position:absolute;left:110px;top:100px;width:830px}
+#morning .big{position:absolute;left:100px;top:520px;font:800 330px/.85 var(--display);letter-spacing:-.05em;color:var(--orange);font-variant-numeric:tabular-nums}
+#morning .big small{font-size:180px;letter-spacing:0;margin-left:14px}
+#morning .sub{position:absolute;left:112px;top:835px;font-size:42px;font-weight:600;line-height:1.3}
+#morning .norm{position:absolute;left:112px;top:898px;font-size:42px;color:var(--mint);font-weight:600}
+#morning .src{position:absolute;left:112px;bottom:44px;font-size:26px;color:var(--mist)}
+.pawn .b{fill:#ffe9c9;transition:fill .45s}.pawn .h{fill:#fff4e0;transition:fill .45s}.pawn .x{opacity:0;transform:translateY(14px);transition:opacity .35s,transform .5s var(--out)}
+.pawn .m{transition:transform .5s var(--out)}
+.failed .pawn.f .b{fill:#ff6a2b}.failed .pawn.f .h{fill:#ff9463}.failed .pawn.f .x{opacity:1;transform:none}
+.failed .pawn.f *{transition-delay:var(--d)}
+.s-fail{opacity:0;transition:opacity .35s}.failed .s-fail{opacity:1}.s-ok{transition:opacity .35s}.failed .s-ok{opacity:0}
+/* === SLIDE 6: FOLLOW ONE CLICK === */
+#click{background:radial-gradient(1300px 800px at 50% 42%,#14424c 0,transparent 75%),var(--night)}
+#world{position:absolute;left:0;top:0;width:3600px;height:1900px;max-width:none;max-height:none;transform-origin:0 0;overflow:visible;transition:transform 1.7s var(--inout)}
+.st{transition:opacity 1s}.lab{transition:opacity .6s}
+#click .title{position:absolute;left:110px;top:70px}
+#click .legend{position:absolute;right:110px;top:92px;font-size:34px;font-weight:600;line-height:1.5}
+#click .legend i{display:inline-block;width:44px;height:10px;border-radius:5px;margin-right:18px;vertical-align:middle}
+#click .shade{position:absolute;inset:0;background:linear-gradient(90deg,#071a1f 0,#071a1f 48%,#071a1f00 60%);opacity:0;transition:opacity .8s}
+.cap{position:absolute;left:110px;top:92px;width:800px;visibility:hidden}.cap.on{visibility:visible}
+.cap>*{opacity:0;transform:translateY(26px);transition:opacity .25s,transform .25s}
+.cap.on>*{opacity:1;transform:none;transition:opacity .8s calc(.75s + var(--k)*.22s) var(--out),transform .8s calc(.75s + var(--k)*.22s) var(--out)}
+.cap .part{margin-bottom:18px}.cap h3{font:700 84px/1 var(--display);letter-spacing:-.025em;text-wrap:balance}
+.cap .say{font-size:38px;line-height:1.36;margin-top:28px;color:#e6efe9;font-weight:500}.cap .say em{font-style:normal;color:var(--amber);font-weight:700}
+.cap .mini{display:block;margin-top:34px;width:800px;height:270px}
+.cap .next{display:flex;align-items:center;gap:20px;margin-top:30px;font-size:34px;font-weight:700;color:var(--amber)}
+.cap .next svg{width:54px;height:30px;flex:none;overflow:visible}.cap .next path{animation:nudge 1.4s ease-in-out infinite}@keyframes nudge{50%{transform:translateX(9px)}}
+.mini text{font-family:var(--body);font-weight:600}
+.pulse{opacity:0;transform-origin:0 0}.st.now .pulse{animation:pulse 2.4s var(--out) infinite}@keyframes pulse{0%{opacity:.9;transform:scale(1)}100%{opacity:0;transform:scale(1.32)}}
+.ev{animation:slide 4.5s linear infinite}@keyframes slide{0%{transform:translateX(-90px);opacity:0}12%,88%{opacity:1}100%{transform:translateX(560px);opacity:0}}
+.cap .grow{transform-box:fill-box;transform-origin:50% 100%;transform:scaleY(0);transition:none}.cap.on .grow{transform:none;transition:transform 1.1s calc(1.5s + var(--g)*.35s) var(--out)}
+.ok-in{animation:okin 3.6s ease-in-out infinite}@keyframes okin{0%{transform:translateX(0)}45%,80%{transform:translateX(430px);opacity:1}92%,100%{transform:translateX(470px);opacity:0}}
+.ko-in{animation:koin 3.6s ease-in-out infinite}@keyframes koin{0%{transform:translateX(0)}40%{transform:translateX(150px)}50%,82%{transform:translateX(105px);opacity:1}94%,100%{transform:translateX(105px);opacity:0}}
+/* === SLIDE 7: THE AI AGENT === */
+#agent{background:radial-gradient(1000px 800px at 50% 46%,#123f49 0,transparent 75%),var(--night)}
+#orbc{position:absolute;left:460px;top:-30px;width:1000px;height:1000px;transition:transform 1.3s var(--inout)}
+#agent[data-s="1"] #orbc,#agent[data-s="2"] #orbc,#agent[data-s="3"] #orbc{transform:translate(-530px,40px) scale(.78)}
+#agent[data-s="4"] #orbc{transform:translate(-620px,30px) scale(.56)}#agent[data-s="5"] #orbc{transform:translate(0,-340px) scale(.42)}
+#mood{position:absolute;left:110px;width:640px;top:880px;text-align:center;font-size:36px;font-weight:700;color:var(--mist);transition:opacity .5s}
+#agent[data-s="0"] #mood,#agent[data-s="4"] #mood,#agent[data-s="5"] #mood{opacity:0}
+.v{position:absolute;opacity:0;transform:translateY(34px);transition:opacity .3s,transform .3s;pointer-events:none}.v.on{opacity:1;transform:none;transition:opacity .8s .35s var(--out),transform .8s .35s var(--out);pointer-events:auto}
+#hello{left:0;right:0;top:800px;text-align:center}#hello h2{font-size:150px}#hello p{font-size:42px;color:var(--mist);margin-top:18px;font-weight:500}
+.who{font-size:32px;font-weight:700;color:var(--amber);margin-bottom:14px}.who.ai{color:var(--mint)}
+#ask{left:850px;top:340px;width:960px;transition:opacity .5s,transform 1s var(--inout)!important;transform-origin:0 0}#ask p.q{font:700 104px/1.04 var(--display);letter-spacing:-.025em}
+#ask .who{transition:opacity .3s}#ask.up .who{opacity:0}#ask.up{transform:translateY(-240px) scale(.46)}
+.w{opacity:0;display:inline-block;transform:translateY(16px)}.go .w{animation:word .5s calc(var(--n)*var(--pace) + .5s) var(--out) forwards}@keyframes word{to{opacity:1;transform:none}}
+#tools{left:850px;top:290px;width:960px;display:grid;grid-template-columns:repeat(3,1fr);gap:24px}
+.tool{background:#10363f;border-radius:26px;padding:28px 28px 30px;opacity:0;transform:translateX(-190px) scale(.5)}.go .tool{animation:fly .9s calc(var(--n)*.55s + .5s) var(--out) forwards}@keyframes fly{to{opacity:1;transform:none}}
+.tool b{display:block;font:700 62px/1 var(--display);margin-top:14px;letter-spacing:-.02em}.tool span{font-size:29px;font-weight:600;color:var(--mist);line-height:1.25;display:block}
+.tool:nth-child(2) b{color:var(--orange)}.tool:nth-child(3) b{color:var(--amber)}
+#noguess{left:850px;top:600px;width:960px;font:700 72px/1.1 var(--display);letter-spacing:-.02em}
+#reply{left:850px;top:570px;width:960px}#reply p.a{font:700 66px/1.16 var(--display);letter-spacing:-.02em}#reply i{font-style:normal;color:var(--orange)}#reply i.n{color:var(--mint)}
+#act{left:700px;top:150px;width:1110px}#act h2{font-size:92px}
+.prop{margin-top:48px;background:var(--cream);color:#0b2a31;border-radius:32px;padding:44px 48px}.prop small{font-size:30px;font-weight:700;color:#1a7665}.prop p{font:700 54px/1.15 var(--display);letter-spacing:-.015em;margin:14px 0 36px}
+.btns{display:flex;gap:22px;align-items:center;font-size:36px;font-weight:700}.btns span{border-radius:18px;padding:20px 40px;background:#e2d3b5}.btns .yes{background:#167a67;color:#fff;position:relative}.go .btns .yes{animation:press .5s 2.3s var(--out)}@keyframes press{40%{transform:scale(.92)}}
+.btns .done{background:none;color:#167a67;padding:0 12px;opacity:0}.go .done{animation:word .6s 2.7s var(--out) forwards}
+.hand2{position:absolute;right:-18px;bottom:-46px;width:70px;opacity:0;transform:translate(260px,170px)}.go .hand2{animation:point 1.2s 1.1s var(--inout) forwards}@keyframes point{to{opacity:1;transform:none}}
+#act .rule{margin-top:40px;font-size:40px;font-weight:600;color:var(--mist)}
+#proof{left:110px;right:110px;top:370px;text-align:center}#proof h2{font-size:124px}#proof h2 i{font-style:normal;color:var(--mint)}
+.langs{display:grid;grid-template-columns:1fr 1.25fr 1fr;gap:28px;margin-top:56px;text-align:left}.lang{background:#10363f;border-radius:28px;padding:34px 38px}.lang small{font-size:29px;font-weight:700;color:var(--amber);display:block}.lang p{font-size:36px;font-weight:600;line-height:1.35;margin:12px 0 14px;min-height:98px}.lang b{font:700 50px/1 var(--display);color:var(--mint)}
+[dir=rtl]{text-align:right;font-family:'Noto Sans Arabic',var(--body)}
+#finale,#ads{background:radial-gradient(1200px 800px at 50% 55%,#14424c 0,transparent 75%),var(--night)}
+#finale>svg,#ads>svg{position:absolute;inset:0;max-width:none;max-height:none}#finale .head,#ads .head{position:absolute;left:110px;top:80px}
+#finale .pt{opacity:.16;transition:opacity .9s}#finale .pt.lit2{opacity:1}#finale .pt .lift{transform:translateY(26px);transition:transform 1s var(--out)}#finale .pt.lit2 .lift{transform:none}
+#finale .cols{position:absolute;left:90px;right:90px;top:745px;display:grid;grid-template-columns:repeat(4,1fr);gap:40px;text-align:center}
+#finale .cols b{display:block;font:700 58px/1 var(--display);letter-spacing:-.02em;color:var(--amber)}#finale .cols span{display:block;font-size:34px;font-weight:500;line-height:1.35;margin-top:18px;text-wrap:balance}
+#ads .head p.lead{font-size:40px;font-weight:500;color:#e6efe9;margin-top:20px}#adsw{transition:opacity .7s,transform 1.2s var(--inout);transform-origin:50% 60%}#adsw.gone{opacity:0;transform:scale(1.12)}
+.dash{stroke-dasharray:22 18;animation:dash 1s linear infinite}@keyframes dash{to{stroke-dashoffset:-40}}
+#join{left:110px;right:110px;top:350px}.two{display:flex;justify-content:center;align-items:stretch}.side{width:660px;background:#10363f;border-radius:32px;padding:42px 46px}.side small{font-size:32px;font-weight:700;color:var(--amber);display:block}.side b{display:block;font:700 56px/1.1 var(--display);margin:12px 0 22px;letter-spacing:-.02em}.side p{font-size:36px;font-weight:500;line-height:1.5;color:#e6efe9}
+.side:first-child{transform:translateX(-120px)}.side:last-child{transform:translateX(120px)}.go .side{animation:word 1s .9s var(--inout) forwards}
+.key{align-self:center;z-index:2;margin:0 -30px;background:var(--orange);border-radius:26px;padding:26px 34px;text-align:center;font:700 44px/1.1 var(--display);opacity:0;transform:scale(.4)}.key small{display:block;font:600 28px var(--body);margin-bottom:6px}.go .key{animation:fly .7s 1.7s var(--out) forwards}
+#join .why{text-align:center;font-size:40px;font-weight:600;color:var(--mint);margin-top:56px}
+#fun{left:110px;top:330px;width:800px}.ad{background:#10363f;border-radius:30px;padding:30px 38px 34px;margin-bottom:26px}.ad h4{font:700 46px/1 var(--display);margin-bottom:20px}.row{display:grid;grid-template-columns:150px 1fr;align-items:center;font-size:32px;font-weight:600;color:var(--mist);height:54px}.row i{display:block;height:34px;border-radius:12px;background:var(--mist);transform:scaleX(0);transform-origin:0 50%;width:var(--w)}.row:last-child i{background:var(--orange)}.good .row:last-child i{background:var(--mint)}.go .row i{animation:gx 1s calc(.6s + var(--n)*.18s) var(--out) forwards}@keyframes gx{to{transform:none}}
+#idea{left:1010px;top:450px;width:800px;font:700 92px/1.06 var(--display);letter-spacing:-.025em}
+#orbd{position:absolute;left:1330px;top:60px;width:460px;height:460px;opacity:0;transform:scale(.5);transition:opacity .8s,transform 1s var(--out)}#orbd.on{opacity:1;transform:none}
+#talk{left:1000px;top:520px;width:820px}#talk .q{font-size:42px;font-weight:600;margin-bottom:34px}#talk .a{text-wrap:balance;font:700 56px/1.18 var(--display);letter-spacing:-.02em}#talk i{font-style:normal;color:var(--mint)}
+#finale .src,#ads .src{position:absolute;left:110px;bottom:44px;font-size:26px;color:var(--mist)}
+#agent .src{position:absolute;left:110px;bottom:44px;font-size:26px;color:var(--mist)}
+.track{stroke:#2d6570;stroke-width:12;stroke-linecap:round;fill:none}
+.lit{stroke-width:12;stroke-linecap:round;fill:none;opacity:0;transition:opacity 1s}
+.hand{animation:spin 6s linear infinite}.ring{animation:ring 1.1s ease-in-out infinite;transform-box:fill-box;transform-origin:50% 0}
+@keyframes spin{to{transform:rotate(360deg)}}@keyframes ring{0%,100%{transform:rotate(-9deg)}50%{transform:rotate(9deg)}}
+</style></head><body>
+<div class="deck-viewport"><main class="deck-stage" id="deckStage">
+<section class="slide" id="morning" data-steps="3" aria-label="One morning, half of the orders fail">
+  <svg viewBox="0 0 1920 1080" id="plaza" role="img" aria-label="Customers in front of an online shop; half of them cannot order"></svg>
+  <div class="copy"><p class="part">The story</p><h2>One morning, half of the orders fail</h2></div>
+  <div class="big fade" data-from="1"><span id="count">0</span><small>%</small></div>
+  <p class="sub fade" data-from="1">19 of 38 orders failed.</p>
+  <p class="norm fade" data-from="2">In the hour before, it was only 5.7 %.</p>
+  <p class="src">Simulated morning, made with our own test data</p><span class="pageno">3</span>
+</section>
+<section class="slide" id="click" data-steps="10" aria-label="Follow one click">
+  <svg id="world" viewBox="0 0 3600 1900" role="img" aria-label="The journey of an event through the system"></svg>
+  <div class="shade"></div>
+  <div class="title fade" data-from="0" data-only="0,9"><p class="part">The solution</p><h2 id="ctitle">Follow one click</h2></div>
+  <div class="legend fade" data-only="9"><div><i style="background:var(--orange)"></i>Fast path: warn now</div><div><i style="background:var(--mint)"></i>Complete path: exact daily numbers</div></div>
+  <div id="caps"></div><span class="pageno">6</span>
+</section>
+<section class="slide" id="agent" data-steps="6" aria-label="The AI agent">
+  <canvas id="orbc" width="1000" height="1000"></canvas><p id="mood"></p>
+  <div class="v" id="hello" data-on="0"><h2>Now, just ask.</h2><p>An AI agent that listens, checks the data, and answers with its voice</p></div>
+  <div class="v" id="ask" data-on="1,2,3"><p class="who">The shop owner</p><p class="q" style="--pace:.16s"><span class="w" style="--n:0">Why</span> <span class="w" style="--n:1">are</span> <span class="w" style="--n:2">the</span> <span class="w" style="--n:3">orders</span> <span class="w" style="--n:4">failing</span> <span class="w" style="--n:5">today?</span></p></div>
+  <div class="v" id="tools" data-on="2,3"><div class="tool" style="--n:0"><span>Read the<br>alert</span><b>High</b></div><div class="tool" style="--n:1"><span>Count the failed orders</span><b>19 of 38</b></div><div class="tool" style="--n:2"><span>Look at the phones</span><b>12 of 20</b></div></div>
+  <div class="v" id="noguess" data-on="2">It does not guess.<br>It looks at our data.</div>
+  <div class="v" id="reply" data-on="3"><p class="who ai">The agent</p><p class="a" style="--pace:.13s"><span class="w" style="--n:0"><i>50&nbsp;%</i></span> <span class="w" style="--n:1">of</span> <span class="w" style="--n:2">the</span> <span class="w" style="--n:3">orders</span> <span class="w" style="--n:4">failed.</span> <span class="w" style="--n:5">Normal</span> <span class="w" style="--n:6">is</span> <span class="w" style="--n:7"><i class="n">5.7&nbsp;%.</i></span> <span class="w" style="--n:8">On</span> <span class="w" style="--n:9">phones,</span> <span class="w" style="--n:10">it</span> <span class="w" style="--n:11">is</span> <span class="w" style="--n:12">even</span> <span class="w" style="--n:13"><i>60&nbsp;%.</i></span> <span class="w" style="--n:14">I</span> <span class="w" style="--n:15">do</span> <span class="w" style="--n:16">not</span> <span class="w" style="--n:17">know</span> <span class="w" style="--n:18">the</span> <span class="w" style="--n:19">cause</span> <span class="w" style="--n:20">yet.</span></p></div>
+  <div class="v" id="act" data-on="4"><p class="part">Then it helps</p><h2>The agent proposes.<br>A person decides.</h2><div class="prop"><small>Proposal from the agent</small><p>Ask the team on call to check the order logs. Start with the phones.</p><div class="btns"><span class="yes">Approve<svg class="hand2" viewBox="0 0 24 24" fill="#fff" stroke="#0b2a31" stroke-width="1.4" stroke-linejoin="round"><path d="M5 2l14 11-6.500.8L9.500 20z"/></svg></span><span>Reject</span><span class="done">✓ Task created</span></div></div></div>
+  <div class="v" id="proof" data-on="5"><h2>We asked 20 questions.<br><i>20 good answers.</i></h2><div class="langs"><div class="lang"><small>English</small><p>How many keyboards do we have in total?</p><b>21</b></div><div class="lang"><small>Tunisian</small><p dir="rtl">قداش عنا من إيكران في الستوك، التوتال متاعهم الكل؟</p><b>59</b></div><div class="lang"><small>French</small><p>Combien d’ajouts au panier ce matin ?</p><b>135</b></div></div></div>
+  <p class="src" id="asrc"></p><span class="pageno">7</span>
+</section>
+<section class="slide" id="finale" data-steps="5" aria-label="Conclusion">
+  <svg viewBox="0 0 1920 1080" id="finw" aria-hidden="true"></svg>
+  <div class="head"><p class="part">Conclusion</p><h2>Next time, the shop will know</h2></div>
+  <div class="cols"><div class="pt"><b>Fast</b><span>A new event is counted in 26 to 38 seconds</span></div><div class="pt"><b>Strong</b><span>We stopped Spark: 137,100 events sent, 137,100 counted</span></div><div class="pt"><b>Complete</b><span>Late events are kept, and counted again by the daily job</span></div><div class="pt"><b>Easy to ask</b><span>You speak, and the agent answers with real numbers</span></div></div>
+  <p class="src">Our own tests, December 2026, on one laptop with simulated traffic</p><span class="pageno">12</span>
+</section>
+<section class="slide" id="ads" data-steps="4" aria-label="Perspective: connect the ads">
+  <svg viewBox="0 0 1920 1080" id="adsw" role="img" aria-label="Meta Ads, the shop, the pipeline and the agent, linked"></svg>
+  <div class="head"><p class="part">Perspective</p><h2 id="adst">Next: connect the ads</h2></div>
+  <div class="v" id="join" data-on="1"><div class="two"><div class="side"><small>Meta Ads knows</small><b>Before the visit</b><p>Money spent<br>People who saw the ad<br>People who clicked</p></div><div class="key"><small>same</small>campaign</div><div class="side" style="padding-left:70px"><small>Our pipeline knows</small><b>On the website</b><p>Products they looked at<br>Products in the cart<br>Orders, and failed orders</p></div></div><p class="why">Our events can already carry the campaign name. Only the Meta side is missing.</p></div>
+  <div class="v" id="fun" data-on="2,3"><div class="ad "><h4>Ad A</h4><div class="row" style="--n:0;--w:100%"><span>Clicks</span><i></i></div><div class="row" style="--n:1;--w:30%"><span>Carts</span><i></i></div><div class="row" style="--n:2;--w:9%"><span>Orders</span><i></i></div></div><div class="ad good"><h4>Ad B</h4><div class="row" style="--n:0;--w:52%"><span>Clicks</span><i></i></div><div class="row" style="--n:1;--w:40%"><span>Carts</span><i></i></div><div class="row" style="--n:2;--w:31%"><span>Orders</span><i></i></div></div></div>
+  <div class="v" id="idea" data-on="2">Many clicks do not always mean many orders.</div>
+  <canvas id="orbd" width="1000" height="1000"></canvas>
+  <div class="v" id="talk" data-on="3"><p class="q"><span class="who" style="display:block">The shop owner</span>“Which ad brings real buyers?”</p><p class="who ai">The agent</p><p class="a" style="--pace:.13s"><span class="w" style="--n:0">Ad</span> <span class="w" style="--n:1">A</span> <span class="w" style="--n:2">brings</span> <span class="w" style="--n:3">more</span> <span class="w" style="--n:4">visitors.</span> <span class="w" style="--n:5"><i>Ad&nbsp;B</i></span> <span class="w" style="--n:6">brings</span> <span class="w" style="--n:7">more</span> <span class="w" style="--n:8"><i>orders.</i></span> <span class="w" style="--n:9">I</span> <span class="w" style="--n:10">propose</span> <span class="w" style="--n:11">to</span> <span class="w" style="--n:12">move</span> <span class="w" style="--n:13">money</span> <span class="w" style="--n:14">to</span> <span class="w" style="--n:15">Ad</span> <span class="w" style="--n:16">B.</span> <span class="w" style="--n:17">You</span> <span class="w" style="--n:18">decide.</span></p></div>
+  <p class="src" id="adsrc"></p><span class="pageno">13</span>
+</section>
+</main></div>
+<script>
+/* === ISOMETRIC DRAWING KIT === */
+const K=.8660254,P=(x,y,z=0)=>[(x-y)*K,(x+y)/2-z],pts=a=>a.map(p=>P(...p).map(n=>n.toFixed(1)).join()).join(' ');
+const poly=(a,f,e='')=>`<polygon points="${pts(a)}" fill="${f}" ${e}/>`;
+const M={petrol:['#2f7a87','#1b5561','#113c46'],slate:['#255f6b','#14434d','#0d313a'],cream:['#fff8ec','#f6e6cb','#d8c19b'],orange:['#ff9a66','#f4621f','#bd4512'],mint:['#9af0de','#3fb9a3','#268472'],amber:['#ffdc92','#ffc14d','#cf9221'],glass:['#12343c','#0a2329','#071a1f']};
+const box=(x,y,z,w,d,h,m)=>{const[c,l,r]=M[m],X=x+w,Y=y+d,Z=z+h;return poly([[x,Y,z],[X,Y,z],[X,Y,Z],[x,Y,Z]],l)+poly([[X,y,z],[X,Y,z],[X,Y,Z],[X,y,Z]],r)+poly([[x,y,Z],[X,y,Z],[X,Y,Z],[x,Y,Z]],c)};
+const on=(o,m,s)=>{const[a,b]=P(...o);return`<g transform="matrix(${m},${a.toFixed(2)},${b.toFixed(2)})">${s}</g>`};
+const faceL=(x,y,z,s)=>on([x,y,z],'.866,.5,0,1',s),faceR=(x,y,z,s)=>on([x,y,z],'.866,-.5,0,1',s),faceT=(x,y,z,s)=>on([x,y,z],'.866,.5,-.866,.5',s);
+const R=(x,y,w,h,f,r=0,e='')=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${f}" ${e}/>`;
+const tile=(g='#3f8d9a')=>`<ellipse cx="0" cy="40" rx="270" ry="150" fill="url(#soft)"/>`+box(-130,-130,-22,260,260,22,'slate')+faceT(-130,-130,0,`<rect x="12" y="12" width="236" height="236" rx="18" fill="none" stroke="${g}" stroke-width="3" opacity=".7"/>`);
+const defs=`<defs><radialGradient id="soft"><stop offset="0" stop-color="#000" stop-opacity=".45"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient><radialGradient id="glow"><stop offset="0" stop-color="#fff"/><stop offset=".22" stop-color="#ffd9a8"/><stop offset=".4" stop-color="#ff6a2b" stop-opacity=".75"/><stop offset="1" stop-color="#ff6a2b" stop-opacity="0"/></radialGradient><radialGradient id="aig" cx=".38" cy=".3" r=".8"><stop offset="0" stop-color="#e9fff9"/><stop offset=".45" stop-color="#6fe0ca"/><stop offset="1" stop-color="#14806c"/></radialGradient><pattern id="iso" width="103.92" height="60" patternUnits="userSpaceOnUse"><path d="M0 0L103.92 60M103.92 0L0 60" stroke="#2f7a87" stroke-width="1.500" opacity=".22" fill="none"/></pattern></defs>`;
+/* === OBJECTS === */
+function phone(fail){const head=`<g transform="translate(0 32)"><path d="M52 108a33 33 0 0 1 66 0" fill="none" stroke="#0e3b43" stroke-width="9"/>`+R(42,102,20,34,'#f4621f',8)+R(108,102,20,34,'#f4621f',8)+'</g>';
+ const ok=`<g class="${fail==='live'?'s-ok':''}">`+R(18,240,134,46,'#0f8f7b',12)+`<text x="85" y="272" font-size="27" fill="#fff" text-anchor="middle">Order</text></g>`;
+ const ko=`<g class="${fail==='live'?'s-fail':''}">`+R(8,62,154,260,'#ffe3d3',12)+`<circle cx="85" cy="160" r="36" fill="#e2490c"/><path d="M71 146l28 28M99 146l-28 28" stroke="#fff" stroke-width="10" stroke-linecap="round"/><text x="85" y="240" font-size="27" fill="#a5330a" text-anchor="middle">Order</text><text x="85" y="270" font-size="27" fill="#a5330a" text-anchor="middle">failed</text></g>`;
+ let a='';for(let i=0;i<5;i++){const x=-95+i*38,c=i%2?'#fff4e0':'#f4621f',d=i%2?'#dcc7a3':'#c74912';a+=poly([[x,10,322],[x+38,10,322],[x+38,64,288],[x,64,288]],c)+poly([[x,64,288],[x+38,64,288],[x+38,64,272],[x,64,272]],d)}
+ return box(-85,-22,0,170,32,330,'glass')+faceL(-85,10,330,R(8,8,154,314,'#fff8ec',12)+head+R(36,186,98,11,'#c9b48f',5)+R(50,207,70,11,'#e3d3b4',5)+(fail===true?ko:fail==='live'?ok+ko:ok))+a+poly([[95,10,322],[95,64,288],[95,64,272],[95,10,300]],'#8f3610')+box(-72,-14,330,144,18,46,'petrol')+faceL(-72,4,376,`<text x="72" y="33" font-size="27" fill="#ffc14d" text-anchor="middle">Vela Tech</text>`)}
+const gate=()=>box(-95,-25,0,42,50,215,'mint')+poly([[-53,0,0],[55,0,0],[55,0,215],[-53,0,215]],'#6fe0ca','opacity=".22"')+[50,100,150].map(z=>poly([[-53,0,z],[55,0,z],[55,0,z+5],[-53,0,z+5]],'#9af0de','opacity=".8"')).join('')+box(55,-25,0,42,50,215,'mint')+box(-105,-30,215,212,60,62,'petrol')+faceL(-105,30,277,`<circle cx="106" cy="31" r="22" fill="#6fe0ca"/><path d="M95 31l8 9 15-18" stroke="#0b2a31" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`);
+const kafka=()=>{let s='';for(let i=0;i<7;i++)s+=box(-100,-100+i*27,0,200,11,250,i===6?'cream':'mint');
+ let r=R(0,0,200,44,'#14434d')+`<text x="100" y="32" font-size="27" fill="#fff4e0" text-anchor="middle">Today</text>`;for(let j=0;j<6;j++)r+=R(16,62+j*30,18,18,['#3fb9a3','#ffc14d','#3fb9a3','#3fb9a3','#ffc14d','#f4621f'][j],5)+R(44,66+j*30,[130,96,120,84,138,110][j],10,j===5?'#f4621f':'#cdb78f',5);return s+faceL(-100,73,250,r)};
+const spark=()=>box(-95,-70,0,190,140,235,'orange')+faceL(-95,70,235,`<circle cx="95" cy="92" r="70" fill="#fff4e0"/><circle cx="95" cy="92" r="70" fill="none" stroke="#a83c0e" stroke-width="8"/>`+Array.from({length:12},(_,i)=>`<rect x="92" y="32" width="6" height="${i%3?9:17}" fill="#0e3b43" transform="rotate(${i*30} 95 92)"/>`).join('')+`<g transform="translate(95 92)"><g class="hand"><rect x="-4" y="-50" width="8" height="58" rx="4" fill="#f4621f"/></g></g><circle cx="95" cy="92" r="9" fill="#0e3b43"/>`+R(24,178,142,42,'#0b2a31',8)+`<text x="95" y="209" font-size="29" fill="#ffc14d" text-anchor="middle">19 / 38</text>`)+faceR(95,70,235,[0,1,2].map(i=>R(30,40+i*28,80,10,'#8f3610',5)).join(''))+`<path d="M14-372l-50 74h34l-18 62 62-82H6z" fill="#ffc14d"/>`;
+const pg=()=>box(-80,-70,0,160,130,255,'petrol')+faceL(-80,60,255,[0,1,2].map(i=>R(12,14+i*80,136,68,'#2f7a87',8)+R(54,40+i*80,52,12,'#ffc14d',6)).join(''))+box(-66,60,178,132,62,56,'mint')+faceT(-66,60,234,[0,1,2,3].map(i=>R(10,8+i*13,112,8,i===3?'#f4621f':'#fff4e0',2)).join(''));
+const dash=()=>box(-45,-35,0,90,60,12,'petrol')+box(-14,-14,12,28,16,50,'petrol')+box(-125,-14,62,250,20,185,'glass')+faceL(-125,6,247,R(10,10,230,165,'#103b45',8)+[26,18,34,22,30,24].map((h,i)=>R(28+i*27,150-h,18,h,'#6fe0ca',3)).join('')+R(190,44,28,106,'#ff6a2b',3)+`<text x="28" y="66" font-size="42" fill="#ff8a52">50 %</text>`)+`<g transform="translate(10,-352)"><g class="ring"><path d="M0 0c-32 0-42 26-42 52 0 24-12 30-12 40H54c0-10-12-16-12-40C42 26 32 0 0 0z" fill="#ffc14d"/><circle cx="0" cy="103" r="12" fill="#cf9221"/></g></g>`;
+const hdfs=()=>{let r='';const c=['#ffc14d','#3fb9a3','#f4621f','#fff4e0','#6fe0ca','#2f7a87'];for(let k=0;k<4;k++){r+=R(10,12+k*70,200,60,'#071a1f',4);let x=15;for(let i=0;x<194;i++){const w=11+(i*7+k*5)%10,h=38+(i*11+k*9)%17;r+=R(x,72+k*70-h,w,h,c[(i*5+k*3)%6],2);x+=w+2}}return box(-110,-50,0,220,100,300,'petrol')+faceL(-110,50,300,r)+faceR(110,50,300,[0,1,2,3].map(i=>R(14,14+i*70,72,52,'#0d313a',5)).join(''))};
+const daily=()=>{let r=R(0,0,190,50,'#3fb9a3')+`<text x="95" y="36" font-size="29" fill="#072127" text-anchor="middle">Full day</text>`;for(let i=0;i<12;i++)r+=R(18+(i%4)*41,66+Math.floor(i/4)*42,30,30,i<11?'#d9c7a3':'#3fb9a3',6);return box(-95,-35,0,190,26,215,'cream')+faceL(-95,-9,215,r)+`<g transform="translate(88,-78)"><circle r="46" fill="#9af0de" fill-opacity=".35" stroke="#ffc14d" stroke-width="13"/><path d="M34 34l44 44" stroke="#ffc14d" stroke-width="18" stroke-linecap="round"/></g>`};
+const ai=()=>box(-75,-75,0,150,150,60,'petrol')+`<ellipse cx="0" cy="-62" rx="74" ry="40" fill="#6fe0ca" opacity=".35"/><circle cy="-158" r="100" fill="url(#aig)"/><circle cx="-30" cy="-196" r="22" fill="#fff" opacity=".55"/>`+[0,1,2,3,4].map(i=>`<rect x="${-46+i*20}" y="${-158-[14,30,44,26,16][i]}" width="11" height="${2*[14,30,44,26,16][i]}" rx="5.500" fill="#072127"/>`).join('');
+const robot=()=>box(-55,-40,0,110,80,90,'amber')+box(-70,-45,98,140,90,95,'cream')+faceL(-70,45,193,R(16,20,108,52,'#0b2a31',14)+`<circle cx="48" cy="46" r="11" fill="#6fe0ca"/><circle cx="92" cy="46" r="11" fill="#6fe0ca"/>`)+`<path d="M0-193v-42" stroke="#ffc14d" stroke-width="8"/><circle cx="0" cy="-242" r="13" fill="#ff6a2b"/>`;
+/* === SLIDE 3 SCENE: 38 customers, 19 fail === */
+(()=>{let a=[],bad=new Set([0,2,5,7,8,11,12,14,17,19,20,22,25,26,29,31,32,34,37]),n=0;
+ for(let r=0;r<6&&n<38;r++)for(let c=0;c<(r==5?3:7);c++)a.push([-201+c*67+(r==5?134:0),-70+r*66,n++]);
+ a.sort((p,q)=>p[0]+p[1]-q[0]-q[1]);
+ const pawns=a.map(([x,y,i])=>{const[u,v]=P(x,y),f=bad.has(i);return`<g class="pawn ${f?'f':''}" style="--d:${(i*37%38)*28}ms" transform="translate(${u.toFixed(1)},${v.toFixed(1)})"><ellipse rx="20" ry="10" fill="#04131788"/><path class="b" d="M-17 0c0-34 6-44 17-44s17 10 17 44c-6 9-28 9-34 0z"/><circle class="h" cy="-55" r="14"/><g class="x"><circle cy="-92" r="15" fill="#a5330a"/><path d="M-6-98l12 12M6-98l-12 12" stroke="#fff" stroke-width="5" stroke-linecap="round"/></g></g>`}).join('');
+ document.getElementById('plaza').innerHTML=defs+`<g transform="translate(1340,665)"><ellipse cx="-30" cy="120" rx="640" ry="330" fill="url(#soft)"/>`+box(-250,-270,-30,500,590,30,'slate')+faceT(-250,-270,0,`<rect x="16" y="16" width="468" height="558" rx="26" fill="none" stroke="#3f8d9a" stroke-width="3" opacity=".7"/>`)+`<g transform="translate(${P(0,-185).join()}) scale(1.2)">${phone('live')}</g>${pawns}</g>`})();
+/* === SLIDE 6 WORLD === */
+const N={shop:[330,800,phone(true),'The shop','Sends events'],gate:[920,800,gate(),'Gateway','Checks'],kafka:[1510,800,kafka(),'Kafka','Remembers',1],spark:[2100,800,spark(),'Spark','Counts',1],pg:[2690,800,pg(),'PostgreSQL','Holds results',1],dash:[3270,800,dash(),'Dashboard','Warns',1],bot:[1510,1480,robot(),'Test robot','Makes traffic'],hdfs:[2100,1480,hdfs(),'HDFS','Keeps 90 days'],daily:[2690,1480,daily(),'Daily job','Counts again'],ai:[3270,1480,ai(),'AI agent','Answers you']};
+const W=225,H=130,o=k=>N[k],seg={a:['shop','gate'],b:['gate','kafka'],c:['kafka','spark'],d:['spark','pg'],e:['pg','dash'],f:['spark','hdfs'],g:['hdfs','daily'],h:['daily','pg'],i:['bot','kafka'],j:['dash','ai']},col={a:'#ff6a2b',b:'#ff6a2b',c:'#ff6a2b',d:'#ff6a2b',e:'#ff6a2b',f:'#6fe0ca',g:'#6fe0ca',h:'#6fe0ca',i:'#ffc14d',j:'#ff6a2b'};
+const ends=s=>{const[p,q]=seg[s].map(o),v=p[0]===q[0],d=v?Math.sign(q[1]-p[1]):1;return v?[p[0],p[1]+d*H,q[0],q[1]-d*H]:[p[0]+W,p[1],q[0]-W,q[1]]};
+const world=document.getElementById('world');
+world.innerHTML=defs+'<rect x="-1200" y="-700" width="6000" height="3400" fill="url(#iso)"/>'+Object.keys(seg).map(s=>{const[a,b,c,d]=ends(s);return`<path class="track" d="M${a} ${b}L${c} ${d}"/><path class="lit" id="lit-${s}" stroke="${col[s]}" d="M${a} ${b}L${c} ${d}"/>`}).join('')+'<g id="flow"></g>'+['shop','gate','kafka','spark','pg','dash','bot','hdfs','daily','ai'].map(k=>{const[x,y,art,n,v,side]=N[k],mid=side!==1&&side!==2,A=mid?'middle':'start',dx=mid?0:34;return`<g class="st" id="st-${k}" transform="translate(${x},${y})">${tile()}<polygon class="pulse" points="0,-130 225,0 0,130 -225,0" fill="none" stroke="#ffc14d" stroke-width="5"/>${art}<g class="lab" text-anchor="${A}"><text x="${dx}" y="205" font-size="58" fill="#fff4e0">${n}</text><text x="${dx}" y="262" font-size="50" fill="#a9c6c6" style="font-family:var(--body);font-weight:600">${v}</text></g></g>`}).join('')+`<circle id="orb" r="58" fill="url(#glow)"/>`;
+const TX=(x,y,t,f='#fff4e0',z=30,e='')=>`<text x="${x}" y="${y}" font-size="${z}" fill="${f}" ${e}>${t}</text>`;
+const MINI=[0,
+ R(0,0,800,250,'#10363f',26)+[['What','order failed','#ff8a52'],['When','07:36'],['Device','phone'],['Who','a number, no name']].map((a,i)=>TX(40+(i%2)*400,62+(i>>1)*110,a[0],'#a9c6c6',29)+TX(40+(i%2)*400,108+(i>>1)*110,a[1],a[2]||'#fff4e0',40)).join(''),
+ R(230,0,26,250,'#3fb9a3',13)+`<g class="ok-in">`+R(10,26,190,80,'#fff4e0',18)+TX(105,78,'✓ good','#167a67',34,'text-anchor="middle"')+`</g><g class="ko-in">`+R(10,146,190,80,'#f4621f',18)+TX(105,198,'✕ broken','#fff',34,'text-anchor="middle"')+`</g>`+TX(720,78,'in','#6fe0ca',34)+TX(335,198,'refused','#ff9463',34),
+ [0,1,2].map(l=>{const c=['#ffc14d','#3fb9a3','#ff8a52'][l];return R(0,8+l*84,640,62,'#10363f',31)+[0,1,2,3].map(i=>`<g class="ev" style="animation-delay:${-i*1.125-l*.4}s">`+R(0,20+l*84,78,38,c,19)+`</g>`).join('')}).join('')+R(640,0,160,240,'#f4621f',24)+TX(720,112,'Spark','#fff',36,'text-anchor="middle"')+TX(720,152,'reads','#fff',32,'text-anchor="middle"'),
+ [['Normal',5.7,'#6fe0ca'],['Now',50,'#ff6a2b']].map((a,i)=>`<g>${TX(0,60+i*128,a[0],'#a9c6c6',34)}${R(150,20+i*128,a[1]*9.4,58,a[2],14,`class="growx"`)}${TX(i?638:280,62+i*128,a[1]+' %',a[2],42)}</g>`).join('')+`<path d="M257 0V238" stroke="#ffc14d" stroke-width="5" stroke-dasharray="12 10"/>`+TX(275,122,'alarm line: 11.4 %','#ffc14d',31),
+ R(0,0,800,240,'#fff4e0',26)+`<circle cx="92" cy="120" r="50" fill="#f4621f"/>`+R(86,88,12,42,'#fff',6)+`<circle cx="92" cy="148" r="7.500" fill="#fff"/>`+TX(180,72,'Too many failed orders','#0b2a31',42)+TX(180,130,'Measured 50 %, normal 5.7 %','#38565c',34)+TX(180,186,'High priority, 19 of 38 orders','#b8430f',34),
+ [3,4,5,8,18].map((d,i)=>`<g class="fold" style="--g:${i}"><path d="M${i*162} 42q0-16 16-16h38l16 20h66q16 0 16 16v96q0 16-16 16h-120q-16 0-16-16z" fill="${i==4?'#f4621f':'#3fb9a3'}"/>${TX(76+i*162,112,d,i==4?'#fff':'#072127',50,'text-anchor="middle"')}${TX(76+i*162,150,'Dec',i==4?'#fff':'#072127',30,'text-anchor="middle"')}</g>`).join('')+TX(0,232,'The real folders of our project','#a9c6c6',30),
+ [['Live count',1580,'#ff6a2b'],['Full count',1699,'#6fe0ca']].map((a,i)=>TX(0,60+i*92,a[0],'#a9c6c6',34)+R(190,20+i*92,a[1]*.27,58,a[2],14)+TX(190+a[1]*.27-18,61+i*92,a[1].toLocaleString('en-US'),'#072127',38,'text-anchor="end"')).join('')+TX(0,232,'Page views of 8 December: 119 came late, and were not lost.','#fff4e0',29),
+ ['#ffc14d','#2f7a87','#6fe0ca'].map((c,i)=>R(i*285,20,230,150,c,28)+TX(115+i*285,82,['You ask','Our code','It answers'][i],i==1?'#fff':'#072127',36,'text-anchor="middle"')+TX(115+i*285,132,['“How many?”','19 of 38','“50 %”'][i],i==1?'#ffc14d':'#072127',34,'text-anchor="middle"')+(i<2?`<path d="M${240+i*285} 95h30m-11-11l12 11-12 11" stroke="#fff4e0" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`:'')).join('')+TX(0,226,'The agent never counts by itself.','#fff4e0',32)];
+const CAP=[0,
+ ['The shop','A customer clicks “Order”','It fails. The shop writes a small message: <em>what</em> happened, <em>when</em>, and on which <em>device</em>. We call it an event.','The event goes to the gateway'],
+ ['Gateway','The gateway is the door','It checks every event. Good events come in. Broken events are <em>refused</em>, with the reason.','Good events go to Kafka'],
+ ['Kafka','Kafka is the memory','It writes every event in a list and keeps it for <em>seven days</em>. If Spark stops, nothing is lost: the events wait.','Spark comes to read the new events'],
+ ['Spark','Spark is the brain','<em>Every 30 seconds</em> it counts the new events and compares them with the last hour. Twice the normal? It raises an alert.','The result goes to the dashboard'],
+ ['PostgreSQL and dashboard','The shop gets a warning','PostgreSQL holds the results. The dashboard shows the alert. <em>The owner knows now</em>, not tomorrow.','At the same time, Spark fills the archive'],
+ ['HDFS','HDFS is the library','Spark saves every good event here, <em>one folder per day</em>, for 90 days. We can open an old day and read it again.','A second job reads these folders'],
+ ['Daily job','The daily job counts again','Some events come late, like from a phone with no network. This job <em>reads the full day again</em> and gives the exact numbers.','The exact numbers go back to PostgreSQL'],
+ ['AI agent','The AI agent explains','It reads the same numbers as the dashboard. <em>Our code counts, the agent explains</em>, in text or with its voice.','Now, see the complete picture']];
+document.getElementById('caps').innerHTML=CAP.map((c,i)=>c?`<div class="cap" data-i="${i}"><p class="part" style="--k:0">${c[0]}</p><h3 style="--k:1">${c[1]}</h3><p class="say" style="--k:2">${c[2]}</p><svg class="mini" style="--k:3" viewBox="0 0 800 270" aria-hidden="true">${MINI[i]}</svg><p class="next" style="--k:5"><svg viewBox="0 0 54 30"><path d="M2 15h46M36 3l13 12-13 12" fill="none" stroke="#ffc14d" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>${c[3]}</p></div>`:'').join('');
+/* camera: world point shown at (fx,fy) with zoom s */
+const CAM=[[1800,960,.52,610,960],[330,660,1.5,530,1400],[920,700,1.6,560,1400],[1510,690,1.6,560,1400],[2100,680,1.6,560,1400],[2980,690,.88,520,1420],[2100,1370,1.6,560,1400],[2690,1375,1.6,560,1400],[3270,1370,1.6,560,1400],[1800,960,.52,610,960]];
+const SHOW=[0,['shop'],['gate'],['kafka'],['spark'],['pg','dash'],['hdfs'],['daily'],['ai'],0],LIT=['','a','ab','bc','cdf','de','fg','gh','ej','abcdefghij'];
+const ROUTE=[[[330,800]],[[330,800]],[[920,800]],[[1510,800]],[[2100,800]],[[2690,800],[3270,800]],[[2100,800],[2100,1480]],[[2690,1480]],[[2690,800],[3270,800],[3270,1480]],[[3270,1480]]];
+const orb=document.getElementById('orb'),flow=document.getElementById('flow'),still=matchMedia('(prefers-reduced-motion:reduce)').matches;let pos=[330,800],run=0,flowing=false;
+const Y=40,put=()=>orb.setAttribute('transform',`translate(${pos[0]},${pos[1]+Y})`);
+function travel(to,ms){const id=++run,path=[pos,...to],L=path.slice(1).map((q,i)=>Math.hypot(q[0]-path[i][0],q[1]-path[i][1])),T=L.reduce((a,b)=>a+b,0);if(!T||still){pos=to.at(-1);return put()}const t0=performance.now();(function f(t){if(id!==run)return;let k=Math.min(1,Math.max(0,(t-t0)/ms));k=k<.5?4*k**3:1-(-2*k+2)**3/2;let d=k*T,i=0;while(i<L.length-1&&d>L[i])d-=L[i++];const r=L[i]?d/L[i]:0,p=path[i],q=path[i+1];pos=[p[0]+(q[0]-p[0])*r,p[1]+(q[1]-p[1])*r];put();if(k<1)requestAnimationFrame(f)})(t0)}
+flow.innerHTML=Object.keys(seg).flatMap(s=>[0,1,2].map(i=>`<circle r="13" fill="#fff" stroke="${col[s]}" stroke-width="7" data-s="${s}" data-i="${i}"/>`)).join('');const dots=[...flow.children].map(d=>[d,ends(d.dataset.s),d.dataset.i/3]);
+function stream(t){if(!flowing)return;for(const[d,[a,b,c,e],k]of dots){const r=(t/1800+k)%1;d.setAttribute('cx',a+(c-a)*r);d.setAttribute('cy',b+(e-b)*r)}requestAnimationFrame(stream)}
+function clickStep(n,prev,jump){const c=CAM[n];for(const[d]of dots)d.style.display=LIT[n].includes(d.dataset.s)?'':'none';world.style.transform=`translate(${c[4]-c[0]*c[2]}px,${c[3]-c[1]*c[2]}px) scale(${c[2]})`;
+ const wide=n===0||n===9;for(const k in N){const st=document.getElementById('st-'+k);st.style.opacity=n===9?1:n===0?.55:SHOW[n].includes(k)?1:.13;st.classList.toggle('now',!wide&&SHOW[n].includes(k));st.querySelector('.lab').style.opacity=n===9?1:0}
+ for(const s in seg)document.getElementById('lit-'+s).style.opacity=LIT[n].includes(s)?1:0;
+ document.querySelector('#click .shade').style.opacity=wide?0:1;document.querySelectorAll('.cap').forEach(e=>e.classList.toggle('on',+e.dataset.i===n));
+ document.getElementById('ctitle').textContent=n===9?'The full journey':'Follow one click';orb.style.opacity=wide?0:1;flow.style.opacity=n?1:0;const was=flowing;flowing=n>0&&!still;if(flowing&&!was)requestAnimationFrame(stream);
+ if(jump||n<prev){run++;pos=ROUTE[n].at(-1);put()}else{if(n===6){pos=[2100,800]}travel(ROUTE[n],1700)}}
+let cr=0;function morningStep(n,prev){document.getElementById('morning').classList.toggle('failed',n>0);const el=document.getElementById('count'),id=++cr;if(n===0)return el.textContent=0;if(prev>0||still)return el.textContent=50;const t0=performance.now();(function f(t){if(id!==cr)return;const k=Math.min(1,Math.max(0,(t-t0)/1300));el.textContent=Math.round(50*(1-(1-k)**3));if(k<1)requestAnimationFrame(f)})(t0)}
+/* === CONCLUSION AND PERSPECTIVE DRAWINGS === */
+const bill=()=>box(-70,-12,0,14,14,120,'petrol')+box(56,-12,0,14,14,120,'petrol')+box(-120,-20,110,240,26,190,'amber')+faceL(-120,6,300,R(10,10,220,170,'#fff8ec',12)+R(24,26,86,34,'#f4621f',10)+`<text x="67" y="52" font-size="27" fill="#fff" text-anchor="middle">Ad</text><path d="M74 130a33 33 0 0 1 66 0" fill="none" stroke="#0e3b43" stroke-width="9"/>`+R(64,124,20,34,'#f4621f',8)+R(130,124,20,34,'#f4621f',8)+R(168,90,46,10,'#c9b48f',5)+R(168,112,34,10,'#e3d3b4',5));
+const pipe=()=>`<g transform="translate(-52,-34) scale(.62)">${kafka()}</g><g transform="translate(62,34) scale(.62)">${spark()}</g>`;
+const stand=(x,y,z,art)=>`<g transform="translate(${x},${y}) scale(${z})">${tile()}<g class="lift">${art}</g></g>`;
+document.getElementById('finw').innerHTML=defs+'<rect width="1920" height="1080" fill="url(#iso)" opacity=".7"/>'+[spark(),kafka(),hdfs(),ai()].map((a,i)=>`<g class="pt">${stand(292+i*445,585,.8,a)}</g>`).join('');
+document.getElementById('adsw').innerHTML=defs+'<rect width="1920" height="1080" fill="url(#iso)" opacity=".7"/>'+[270,730,1190].map(x=>`<path class="track" d="M${x+192} 640H${x+268}" style="stroke:#ff6a2b"/>`).join('')+`<path class="dash" d="M270 755V915q0 30 30 30H1160q30 0 30-30V755" fill="none" stroke="#ffc14d" stroke-width="9" stroke-linecap="round"/><rect x="505" y="908" width="450" height="74" rx="37" fill="#ffc14d"/><text x="730" y="957" font-size="36" fill="#072127" text-anchor="middle">New: money and clicks</text>`+[[270,bill(),'Meta Ads','Brings visitors'],[730,phone(false),'The shop','Sends events'],[1190,pipe(),'Our pipeline','Links both'],[1650,ai(),'AI agent','Explains']].map((a,i)=>stand(a[0],640,.85,a[1])+`<g text-anchor="${i%2?'middle':'start'}"><text x="${a[0]+(i%2?0:26)}" y="812" font-size="40" fill="#fff4e0">${a[2]}</text><text x="${a[0]+(i%2?0:26)}" y="856" font-size="32" fill="#a9c6c6" style="font-family:var(--body);font-weight:600">${a[3]}</text></g>`).join('');
+function finaleStep(n){document.querySelectorAll('#finale .pt').forEach((e,i)=>e.classList.toggle('lit2',i%4<n))}
+function adsStep(n){const el=document.getElementById('ads');show(el,n);document.getElementById('adsw').classList.toggle('gone',n>0);document.getElementById('adst').textContent=['Next: connect the ads','One campaign, two sides','Which ad is really good?','Which ad is really good?'][n];document.getElementById('adsrc').textContent=n>1?'Invented example: this feature does not exist yet':n===1?'Totals per campaign only, no names of customers':'';document.getElementById('orbd').classList.toggle('on',n===3);aOn2=n===3;if(aOn2){OC=document.getElementById('orbd').getContext('2d');aS=3;startOrb()}else aOn=false}
+let aOn2=false;
+/* === SLIDE 7: the voice orb. Colour and energy follow who is speaking === */
+let OC=document.getElementById('orbc').getContext('2d');const MOOD=[[.22,[111,224,202],''],[.85,[255,193,77],'Listening'],[.4,[111,224,202],'Checking the data'],[.95,[111,224,202],'Speaking'],[.2,[111,224,202],''],[.3,[111,224,202],'']];
+let aOn=false,aS=0,lev=.2,rgb=[111,224,202];
+function drawOrb(t){if(!aOn)return;const[m,c]=MOOD[aS],talk=aS===1||aS===3,e=talk?m*(.45+.3*Math.abs(Math.sin(t/210))+.25*Math.abs(Math.sin(t/93+1))):m;lev+=(e-lev)*.09;rgb=rgb.map((v,i)=>v+(c[i]-v)*.05);const k=rgb.map(Math.round).join();
+ OC.clearRect(0,0,1000,1000);OC.save();OC.translate(500,500);const g=OC.createRadialGradient(0,0,60,0,0,480);g.addColorStop(0,`rgba(${k},.38)`);g.addColorStop(1,`rgba(${k},0)`);OC.fillStyle=g;OC.fillRect(-500,-500,1000,1000);OC.globalCompositeOperation='lighter';
+ for(let b=0;b<6;b++){OC.beginPath();for(let i=0;i<=120;i++){const a=i/120*Math.PI*2,w=Math.sin(a*3+t/700+b*1.1)*.5+Math.sin(a*5-t/520+b*2.3)*.3+Math.sin(a*2+t/900-b)*.4,R0=190+b*9+w*lev*(58+b*13),x=Math.cos(a)*R0,y=Math.sin(a)*R0;i?OC.lineTo(x,y):OC.moveTo(x,y)}OC.closePath();OC.fillStyle=`rgba(${k},.07)`;OC.fill();OC.lineWidth=b?3:6;OC.strokeStyle=`rgba(${k},${.8-b*.1})`;OC.stroke()}
+ OC.globalCompositeOperation='source-over';const q=OC.createRadialGradient(-50,-70,10,0,0,175);q.addColorStop(0,'#fff');q.addColorStop(.5,`rgb(${k})`);q.addColorStop(1,`rgba(${k},.75)`);OC.fillStyle=q;OC.beginPath();OC.arc(0,0,165+lev*14,0,7);OC.fill();OC.fillStyle='#072127';
+ for(let i=0;i<7;i++){const f=1-Math.abs(i-3)/4.6,h=aS===2?16+14*Math.sin(t/170-i*.8):14+lev*150*f*(.45+.55*Math.abs(Math.sin(t/130+i*1.7)));OC.beginPath();OC.roundRect(-99+i*30,-Math.abs(h)/2-6,17,Math.abs(h)+12,9);OC.fill()}OC.restore();if(!still)requestAnimationFrame(drawOrb)}
+function startOrb(){if(!aOn){aOn=true;requestAnimationFrame(drawOrb)}else if(still)requestAnimationFrame(drawOrb)}
+function show(el,n){el.querySelectorAll('.v').forEach(v=>{const o=v.dataset.on.split(',').includes(''+n),was=v.classList.contains('on');v.classList.toggle('on',o);if(!o)v.classList.remove('go');else if(!was){void v.offsetWidth;v.classList.add('go')}})}
+function agentStep(n){const el=document.getElementById('agent');aS=n;OC=document.getElementById('orbc').getContext('2d');el.dataset.s=n;document.getElementById('mood').textContent=MOOD[n][2];show(el,n);document.getElementById('ask').classList.toggle('up',n>1);
+ document.getElementById('asrc').textContent=n>0&&n<5?'Shortened from a real written answer of 18 December 2026, simulated shop data':n===5?'Our own test of 18 December 2026. French question shortened.':'';startOrb()}
+/* === FRENCH NOTES: key N opens them in a second window === */
+const NOTES={morning:['Planter le décor : un matin normal, 38 clients veulent commander.','CLIC : « La moitié des commandes échoue. » Laisser le compteur finir, puis faire une pause.','« Une heure avant, c’était 5,7 %. Et le marchand ne le sait pas. » Préciser : matin simulé avec nos données de test.'],
+click:['« Suivons un seul clic, du client jusqu’à l’alerte. »','Un événement = un petit message. Il ne contient ni nom ni adresse du client. 07:36 est un exemple.','La gateway est la porte : elle vérifie chaque événement et donne la raison d’un refus.','Kafka n’envoie rien tout seul : Spark vient LIRE. C’est ce qui permet de s’arrêter et de reprendre. Trois lignes = trois partitions.','Spark compte par fenêtres de 5 minutes. Seuil = deux fois la normale : 2 × 5,7 = 11,4 %. Il faut aussi au moins 5 erreurs et 20 commandes commencées.','PostgreSQL garde les résultats, puis ils sont envoyés à Odoo. C’est le même tableau que l’agent IA va lire.','HDFS = la bibliothèque. Un dossier par jour, gardé 90 jours. Les dates à l’écran sont les vrais dossiers de notre projet.','Le flux ignore ce qui arrive avec plus de 10 minutes de retard. Le calcul du jour relit HDFS et le compte : 1 699 au lieu de 1 580. C’était notre plus grand écart mesuré.','L’agent lit les mêmes nombres que le tableau de bord. C’est notre code qui calcule, l’agent explique. On le verra en détail juste après.','Montrer du doigt : orange = chemin rapide, vert = chemin complet. Le robot crée le trafic de test. TRANSITION : « Et maintenant, on peut parler à ces données. »'],
+agent:['Silence de deux secondes, puis : « Maintenant, il suffit de demander. »','Lire la question à voix haute.','« Il n’invente pas les nombres : il appelle nos fonctions, et c’est notre code qui calcule. »','Laisser la réponse s’écrire. Insister sur « I do not know the cause yet » : il dit quand il ne sait pas.','L’agent ne change rien tout seul. Un responsable doit approuver.','20 questions de test, 20 bonnes réponses. Ce petit test montre que ça marche, pas le taux d’erreur réel. TRANSITION : « On vous le montre en direct. »'],
+finale:['« Revenons à notre matin. La prochaine fois, la boutique le saura. »','Rapide : un événement est compté en 26 à 38 secondes.','Solide : Spark tué pendant le test, 137 100 envoyés, 137 100 comptés. On n’a pas testé une panne de HDFS ni de PostgreSQL.','Complet : les événements en retard sont gardés, et le calcul du jour les compte.','Facile : on parle, l’agent répond avec de vrais nombres.'],
+ads:['« Notre prochaine idée : le marchand relie son compte Meta Ads, et les chiffres de ses publicités entrent dans notre pipeline. » C’est un projet, pas encore fait.','Le lien = la campagne, écrite dans l’adresse du lien de la publicité. Nos événements savent déjà la garder. Il manque les chiffres de Meta, par leur service officiel. Seulement des totaux par campagne, avec l’accord du marchand.','Exemple inventé, sans chiffres : la publicité A a plus de clics, mais la publicité B a plus de commandes.','L’agent explique et propose, le marchand décide. Limite à dire si on demande : un lien ne prouve pas toujours une cause. FIN : « Merci. Nous sommes prêts pour vos questions. »']};
+let nw=null;const t00=Date.now();function notes(){if(!nw||nw.closed)return;const p=window.presentation,id=p.slides[p.i].id,e=nw.document.getElementById('x');if(e){e.textContent=NOTES[id][p.s];nw.document.getElementById('y').textContent=`${p.slides[p.i].getAttribute('aria-label')}, étape ${p.s+1} sur ${p.steps(p.i)}`}}
+function openNotes(){nw=window.open('','notes','width=820,height=560');if(!nw)return;nw.document.body.innerHTML='<p id="y" style="font:600 20px sans-serif;color:#0f766e"></p><p id="x" style="font:500 34px/1.45 sans-serif;color:#14262b"></p><p id="z" style="font:700 26px sans-serif;color:#b8430f"></p>';nw.document.title='Notes';setInterval(()=>{if(nw&&!nw.closed){const d=Math.floor((Date.now()-t00)/1000);nw.document.getElementById('z').textContent=Math.floor(d/60)+' min '+String(d%60).padStart(2,'0')}},1000);notes()}
+/* === CONTROLLER: arrows, space, click, F for full screen; #2.4 opens slide 2 at step 4 === */
+class SlidePresentation{constructor(){this.slides=[...document.querySelectorAll('.slide')];this.stage=document.getElementById('deckStage');const fit=()=>{const f=Math.min(innerWidth/1920,innerHeight/1080);this.stage.style.transform=`translate(${(innerWidth-1920*f)/2}px,${(innerHeight-1080*f)/2}px) scale(${f})`};fit();addEventListener('resize',fit);
+ addEventListener('keydown',e=>{if(['ArrowRight',' ','PageDown','Enter'].includes(e.key)){e.preventDefault();this.move(1)}else if(['ArrowLeft','PageUp','Backspace'].includes(e.key)){e.preventDefault();this.move(-1)}else if(e.key==='Home')this.go(0,0);else if(e.key.toLowerCase()==='n')openNotes();else if(e.key.toLowerCase()==='f')document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()});
+ let tx=0;addEventListener('pointerdown',e=>tx=e.clientX);addEventListener('pointerup',e=>{if(e.button)return;this.move(e.clientX-tx>60?-1:1)});
+ const[a,b]=(location.hash.slice(1)||'1.0').split('.').map(Number);this.i=-1;this.s=0;this.go(Math.max(0,(a||1)-1),b||0)}
+ steps(i){return+this.slides[i].dataset.steps}
+ move(d){let i=this.i,s=this.s+d;if(s<0){if(!i)return;i--;s=this.steps(i)-1}else if(s>=this.steps(i)){if(i===this.slides.length-1)return;i++;s=0}this.go(i,s)}
+ go(i,s){i=Math.min(i,this.slides.length-1);s=Math.min(s,this.steps(i)-1);const jump=i!==this.i,prev=jump?-1:this.s;this.i=i;this.s=s;this.slides.forEach((e,k)=>{e.classList.toggle('active',k===i);e.classList.toggle('visible',k===i)});const e=this.slides[i];e.querySelectorAll('.fade').forEach(f=>f.classList.toggle('on',f.dataset.only?f.dataset.only.split(',').includes(''+s):s>=+f.dataset.from));if(e.id!=='click')flowing=false;if(jump)aOn=false;({click:clickStep,morning:morningStep,agent:agentStep,finale:finaleStep,ads:adsStep})[e.id](s,prev,jump);notes();history.replaceState(null,'',`#${i+1}.${s}`)}}
+window.presentation=new SlidePresentation();
+</script></body></html>

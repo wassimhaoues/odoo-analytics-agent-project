@@ -5,6 +5,7 @@ import { registry } from "@web/core/registry";
 import { useChart } from "@web/core/utils/chart_hook";
 import { useService } from "@web/core/utils/hooks";
 import { standardActionServiceProps } from "@web/webclient/actions/action_plugin";
+import { rememberDataset, rememberedDataset } from "../dataset";
 
 const KPIS = [
     ["page_view", _t("Page views")],
@@ -79,7 +80,7 @@ export class Overview extends Component {
         this.orm = useService("orm");
         this.action = useService("action");
         this.kpis = KPIS;
-        this.state = proxy({ dataset: "real", hours: 24, segment: "all", data: null, loading: false });
+        this.state = proxy({ dataset: rememberedDataset(), hours: 24, segment: "all", data: null, loading: false });
         onWillStart(() => this.load());
     }
 
@@ -99,6 +100,9 @@ export class Overview extends Component {
     onFilter(name, ev) {
         const value = ev.target.value;
         this.state[name] = name === "hours" ? Number(value) : value;
+        if (name === "dataset") {
+            rememberDataset(value);
+        }
         return this.load();
     }
 

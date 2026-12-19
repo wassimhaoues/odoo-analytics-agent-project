@@ -8,6 +8,7 @@ path. The path is /shop/<slug of the name>: Odoo adds its record id, unknown out
 """
 import argparse
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -21,6 +22,13 @@ def slug(text):
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
 
 
+def theme_sku(product):
+    """The code the shop sends: a product with only one variant is known by the variant's code."""
+    variants = product.get("variants")
+    only_one = variants and math.prod(len(variant["values"]) for variant in variants) == 1
+    return f"{product['sku']}-1" if only_one else product["sku"]
+
+
 def build():
     products = []
     for path in sorted(SOURCE.glob("*.json")):
@@ -28,7 +36,7 @@ def build():
             continue
         for sub in json.loads(path.read_text())["subcategories"]:
             for product in sub["products"]:
-                products.append({"sku": product["sku"], "path": f"/shop/{slug(product['name'])}"})
+                products.append({"sku": theme_sku(product), "path": f"/shop/{slug(product['name'])}"})
     products.sort(key=lambda p: p["sku"])
     return json.dumps({"source": "addons/vela_tech_catalog/data/catalog", "products": products},
                       indent=1) + "\n"

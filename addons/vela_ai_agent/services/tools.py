@@ -11,7 +11,7 @@ from odoo.exceptions import AccessError
 DAY = timedelta(hours=24)
 MAX_RANGE = timedelta(days=31)
 MAX_ROWS = 50
-MAX_TOP = 10
+DEFAULT_TOP = 10
 MAX_TEXT = 1000
 MAX_INTEGER = 2**31 - 1    # the largest id PostgreSQL accepts
 DEFAULT_MAX_QUANTITY = 100
@@ -21,8 +21,14 @@ METRICS = {
     **{f"events.{event}": ("all", "device:", "source:") for event in sorted(EVENTS)},
     "checkout_error_ratio": ("all", "device:"),
     "add_to_cart": ("product:",),
+    "product_view": ("product:",),
     "search_zero_results": ("all",),
 }
+
+
+# get_top_products: metric, and the name of its count in the result
+TOP_BY = {"cart": ("add_to_cart", "added_to_cart"), "views": ("product_view", "views")}
+TOP_ORDER = ("most", "least")
 
 
 class ToolError(Exception):
@@ -161,33 +167,63 @@ def get_metric_window(env, dataset, metric_key, since=None, until=None, segment=
     }
 
 
-def get_top_products(env, dataset, since=None, until=None):
-    """The products most added to the cart over a period."""
+def _skus_on_sale(env):
+    """{sku: product} for the products a visitor can see in the shop."""
+    sku_of = env["vela.analytics.event"]._sku_of
+    templates = env["product.template"].search([("sale_ok", "=", True), ("is_published", "=", True)])
+    products = {sku_of(template.product_variant_ids[:1])[0]: template for template in templates}
+    products.pop(False, None)    # no SKU: never counted, so never "zero"
+    return products
+
+
+def get_top_products(env, dataset, by="cart", order="most", limit=DEFAULT_TOP, since=None, until=None):
+    """The products most, or least, added to the cart or viewed over a period."""
+    _check_choice("by", by, TOP_BY)
+    _check_choice("order", order, TOP_ORDER)
+    if not 1 <= limit <= MAX_ROWS:
+        raise ToolError(f"limit must be between 1 and {MAX_ROWS}")
+    metric_key, label = TOP_BY[by]
     start, end = _parse_range(since, until)
     snapshot = env["vela.analytics.metric"]._snapshot(dataset=dataset, since=start, until=end)
-    metrics = snapshot["metrics"].filtered(lambda m: m.metric_key == "add_to_cart")
+    metrics = snapshot["metrics"].filtered(lambda m: m.metric_key == metric_key)
     by_segment = metrics.grouped("segment")
-    ranked = sorted(((sum(rows.mapped("value")), segment.removeprefix("product:"))
-                     for segment, rows in by_segment.items()), key=lambda item: (-item[0], item[1]))
+    counts = {segment.removeprefix("product:"): sum(rows.mapped("value"))
+              for segment, rows in by_segment.items()}
+    on_sale, extra = {}, {}
+    if order == "least":
+        # Nothing measured at all is not the same as zero for every product
+        on_sale = _skus_on_sale(env) if counts else {}
+        counts = {sku: counts.get(sku, 0) for sku in on_sale}
+        extra = {"with_zero": sum(not value for value in counts.values())}
+    sign = 1 if order == "least" else -1
+    ranked = sorted(counts.items(), key=lambda item: (sign * item[1], item[0]))
 
     def name(sku):
+        if sku in on_sale:
+            return on_sale[sku].name
         try:
             return _find_products(env, sku)[0].product_tmpl_id.name
         except ToolError:    # sold once, gone or renamed since
             return None
 
-    shown = ranked[:MAX_TOP]
+    shown = ranked[:limit]
+    evidence = []
+    for sku, _value in shown:
+        # A zero has no metric behind it: the product itself is the record to open
+        evidence += _evidence(by_segment.get(f"product:{sku}") or on_sale[sku])
     return {
         "data": {
             **_freshness(snapshot, start, end),
             "measured_from": _iso(min(metrics.mapped("window_start"), default=None)),
+            "ranked_by": label,
+            "order": order,
             "total": len(ranked),
-            "truncated": len(ranked) > MAX_TOP,
-            "products": [{"sku": sku, "product": name(sku), "added_to_cart": _number(value)}
-                         for value, sku in shown],
+            **extra,
+            "truncated": len(ranked) > limit,
+            "products": [{"sku": sku, "product": name(sku), label: _number(value)}
+                         for sku, value in shown],
         },
-        "evidence": [item for _value, sku in shown
-                     for item in _evidence(by_segment[f"product:{sku}"])],
+        "evidence": evidence,
     }
 
 
@@ -462,12 +498,22 @@ TOOLS = {
         {"metric_key": {"type": "string", "enum": list(METRICS)},
          **_PERIOD,
          "segment": {"type": "string", "description":
-                     "all (default), device:mobile, source:google... add_to_cart needs product:VT-LAP-001"}},
+                     "all (default), device:mobile, source:google... add_to_cart and "
+                     "product_view need product:VT-LAP-001"}},
         ["metric_key"]),
     "get_top_products": (
         get_top_products, "dataset",
-        "Rank the 10 products most added to the cart over a period. Not sales.",
-        dict(_PERIOD), []),
+        "Rank the products added to the cart, or viewed, over a period, with the count of each. Not "
+        "sales. most: total is the number of products counted. least: only products on sale now, "
+        "those with zero first; total is the number on sale, with_zero how many have none. Zero is "
+        "only known since measured_from: say it. No product: nothing was measured, do not say zero. "
+        "One product: use get_metric_window.",
+        {"by": {"type": "string", "enum": list(TOP_BY), "description":
+                "cart (default): added to the cart; views: product page views"},
+         "order": {"type": "string", "enum": list(TOP_ORDER), "description": "most (default) or least"},
+         "limit": {"type": "integer", "description":
+                   f"How many products, 1 to {MAX_ROWS}. Default {DEFAULT_TOP}: more only if the user asks"},
+         **_PERIOD}, []),
     "find_products": (
         find_products, None,
         "Find products by name, brand or category, with their SKU and their stock. Use it when you "

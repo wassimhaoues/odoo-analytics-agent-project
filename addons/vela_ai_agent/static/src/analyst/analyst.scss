@@ -1,0 +1,267 @@
+// The analyst's own look, the same as the defence slides: night background, cream text, one light.
+// Fonts: Bricolage Grotesque and Figtree (SIL Open Font License 1.1), Latin subsets.
+@font-face {
+    font-family: "Vela Display";
+    src: url("/vela_ai_agent/static/src/fonts/bricolage-grotesque-latin-wght-normal.woff2") format("woff2");
+    font-weight: 200 800;
+    font-display: swap;
+}
+@font-face {
+    font-family: "Vela Text";
+    src: url("/vela_ai_agent/static/src/fonts/figtree-latin-wght-normal.woff2") format("woff2");
+    font-weight: 300 900;
+    font-display: swap;
+}
+
+.o_vela_analyst {
+    --night: #071a1f;
+    --panel: #10363f;
+    --cream: #fff4e0;
+    --mist: #a9c6c6;
+    --orange: #ff6a2b;
+    --amber: #ffc14d;
+    --mint: #6fe0ca;
+    --display: "Vela Display", system-ui, sans-serif;
+    --out: cubic-bezier(0.16, 1, 0.3, 1);
+
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    overflow: auto;
+    background: radial-gradient(60rem 44rem at 42% 42%, #123f49 0, transparent 75%), var(--night);
+    color: var(--cream);
+    font: 500 1.0625rem/1.5 "Vela Text", system-ui, sans-serif;
+
+    h1, h2, h3, p { margin: 0; color: inherit; }
+    button { font: inherit; border: 0; cursor: pointer; }
+    button:disabled { opacity: 0.45; cursor: default; }
+    :focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
+
+    .va_top {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.75rem;
+        padding: 1.25rem clamp(1rem, 4vw, 3.5rem) 0;
+        h2 { font: 700 1.375rem/1.2 var(--display); letter-spacing: -0.01em; }
+    }
+    .va_badge {
+        padding: 0.125rem 0.75rem;
+        border-radius: 99px;
+        background: var(--panel);
+        color: var(--mist);
+        font-size: 0.875rem;
+        &.va_warn { background: var(--amber); color: var(--night); }
+    }
+    .va_switch {
+        display: flex;
+        margin-inline-start: auto;
+        padding: 0.25rem;
+        border-radius: 99px;
+        background: var(--panel);
+        button {
+            padding: 0.375rem 1.125rem;
+            border-radius: 99px;
+            background: none;
+            color: var(--mist);
+            font-weight: 600;
+            &[aria-pressed="true"] { background: var(--cream); color: var(--night); }
+        }
+    }
+
+    // --- the stage: the light alone, then the light and the conversation side by side ---
+    .va_stage {
+        flex: 1 0 auto;
+        display: grid;
+        grid-template-columns: minmax(16rem, 5fr) 8fr;
+        gap: clamp(1rem, 3vw, 3.5rem);
+        padding: 0.5rem clamp(1rem, 4vw, 3.5rem) 2rem;
+    }
+    .va_voice {
+        position: sticky;
+        top: 0;
+        align-self: start;
+        text-align: center;
+    }
+    .va_orb { display: block; width: 100%; max-width: 31rem; margin: 0 auto; }
+    .va_mood { min-height: 2rem; margin-top: -2.5rem; color: var(--mist); font-size: 1.25rem; font-weight: 700; }
+    .va_said { max-width: 26rem; margin: 0.5rem auto 0; color: var(--mist); overflow-wrap: anywhere; }
+    .va_talk { min-width: 0; max-width: 60rem; padding-top: clamp(1rem, 6vh, 4rem); }
+
+    &[data-stage="hello"] {
+        .va_stage { grid-template-columns: 1fr; align-content: center; justify-items: center; gap: 0; }
+        .va_voice { position: static; width: 100%; }
+        .va_orb { max-width: #{"min(30rem, 52vh)"}; }
+        .va_talk { padding-top: 0; text-align: center; }
+        h1 { font: 700 clamp(2.5rem, 6vw, 4.5rem)/1.05 var(--display); letter-spacing: -0.025em; }
+        .va_hello p { margin-top: 0.75rem; color: var(--mist); font-size: 1.25rem; }
+    }
+
+    .va_who { color: var(--amber); font-weight: 700; }
+    .va_ai { color: var(--mint); margin-top: 2rem; }
+    .va_question {
+        font: 700 clamp(1.375rem, 2.2vw, 1.875rem)/1.2 var(--display);
+        letter-spacing: -0.01em;
+        overflow-wrap: anywhere;
+    }
+    .va_wait {
+        margin-top: 2.5rem;
+        font: 700 clamp(1.75rem, 3.4vw, 2.75rem)/1.15 var(--display);
+        letter-spacing: -0.02em;
+        animation: va_word 0.6s var(--out) both;
+    }
+
+    .va_findings {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+        gap: 0.875rem;
+        margin-top: 1.5rem;
+        div {
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 0.375rem;
+            padding: 1rem 1.125rem 1.125rem;
+            border-radius: 1.125rem;
+            background: var(--panel);
+            animation: va_fly 0.8s calc(var(--n) * 0.12s) var(--out) both;
+        }
+        span { color: var(--mist); line-height: 1.3; overflow-wrap: anywhere; }
+        b { font: 700 2rem/1 var(--display); letter-spacing: -0.02em; }
+        div:nth-child(3n + 2) b { color: var(--orange); }
+        div:nth-child(3n) b { color: var(--amber); }
+    }
+
+    .va_words {
+        margin-top: 0.375rem;
+        font: 700 1.5rem/1.35 var(--display);
+        letter-spacing: -0.015em;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        &[data-size="medium"] { font-size: clamp(1.5rem, 2.5vw, 2.125rem); line-height: 1.25; }
+        &[data-size="short"] { font-size: clamp(1.75rem, 3.3vw, 2.875rem); line-height: 1.18; }
+        span { display: inline-block; max-width: 100%; animation: va_word 0.5s calc(0.3s + var(--n) * 0.05s) var(--out) both; }
+        .va_number { color: var(--amber); }
+    }
+
+    // --- behind the answer ---
+    .va_note {
+        margin-top: 1.25rem;
+        padding: 0.75rem 1.125rem;
+        border-radius: 0.875rem;
+        background: var(--amber);
+        color: var(--night);
+        &.va_bad { background: #ffb59b; }
+    }
+    .va_proposal {
+        margin-top: 2rem;
+        padding: 1.5rem 1.75rem;
+        border-radius: 1.5rem;
+        background: var(--cream);
+        color: #0b2a31;
+        small { color: #1a7665; font-size: 1rem; font-weight: 700; }
+        p { margin: 0.375rem 0 1.125rem; font: 700 1.5rem/1.2 var(--display); overflow-wrap: anywhere; }
+        span { margin-inline-start: 0.75rem; }
+    }
+    .va_proof {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem 0.75rem;
+        margin-top: 1.75rem;
+        color: var(--mist);
+        font-size: 0.9375rem;
+    }
+    .va_chip {
+        padding: 0.25rem 0.875rem;
+        border-radius: 99px;
+        background: var(--panel);
+        color: var(--cream);
+        &:hover { background: #1a4a55; }
+    }
+    summary { cursor: pointer; }
+    .va_details {
+        margin-top: 0.75rem;
+        color: var(--mist);
+        font-size: 0.9375rem;
+        code { color: var(--mint); }
+        pre {
+            max-height: 20rem;
+            margin: 0.25rem 0 0.75rem;
+            padding: 0.75rem;
+            overflow: auto;
+            border-radius: 0.75rem;
+            background: #0b2a31;
+            color: var(--cream);
+        }
+    }
+    .va_earlier {
+        margin-top: 3rem;
+        h3 { margin-bottom: 0.5rem; color: var(--mist); font: 700 1.0625rem/1.2 "Vela Text", sans-serif; }
+        > details { margin-bottom: 0.5rem; padding: 0.75rem 1.125rem; border-radius: 1rem; background: #0b2a31; }
+        .va_old { margin-top: 0.5rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+    }
+
+    // --- the question bar ---
+    .va_bar {
+        position: sticky;
+        bottom: 0;
+        z-index: 1;
+        padding: 1.5rem clamp(1rem, 4vw, 3.5rem) 0.875rem;
+        background: linear-gradient(transparent, var(--night) 1.5rem);
+        text-align: center;
+        > p { margin-top: 0.5rem; color: var(--mist); font-size: 0.875rem; }
+    }
+    .va_ask {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        max-width: 56rem;
+        margin: 0 auto;
+        padding: 0.5rem;
+        border-radius: 1.5rem;
+        background: var(--cream);
+        textarea {
+            flex: 1;
+            min-width: 0;
+            padding: 0.5rem 0.875rem;
+            border: 0;
+            outline: 0;
+            background: none;
+            color: #0b2a31;
+            font-size: 1.125rem;
+            resize: none;
+            field-sizing: content;
+            max-height: 8rem;
+            &::placeholder { color: #4f6a6d; }
+        }
+        &:focus-within { box-shadow: 0 0 0 3px var(--amber); }
+    }
+    .va_btn {
+        flex: none;
+        padding: 0.625rem 1.375rem;
+        border-radius: 1.125rem;
+        font-weight: 700;
+        white-space: nowrap;
+        svg { width: 1.25em; height: 1.25em; margin: -0.15em 0.25em 0 -0.25em; fill: currentColor; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+        path { fill: none; }
+        &.va_dark { background: #0b2a31; color: var(--cream); }
+        &.va_main { background: var(--orange); color: var(--night); }
+        &.va_stop { background: #b3261e; color: #fff; }
+    }
+
+    @media (max-width: 767px) {
+        .va_stage, &[data-stage="hello"] .va_stage { grid-template-columns: 1fr; }
+        .va_voice { position: static; }
+        &[data-stage="talk"] .va_orb { max-width: 14rem; }
+        .va_mood { margin-top: -1rem; }
+        .va_talk { padding-top: 0; }
+        .va_btn { padding-inline: 0.875rem; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        *, *::before { animation: none !important; }
+    }
+}
+
+@keyframes va_word { from { opacity: 0; transform: translateY(0.75rem); } }
+@keyframes va_fly { from { opacity: 0; transform: translateX(-4rem) scale(0.8); } }
