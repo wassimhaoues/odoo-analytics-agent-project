@@ -16,6 +16,8 @@ owner and performs actions.
 
 ## Get the identical store (new machine / new teammate)
 
+Full guide, with the pipeline, the demo and the AI agent: [INSTALL.md](INSTALL.md).
+
 Requirements: Docker + Docker Compose, git, openssl, curl. Ports: 8069 free on localhost.
 
 ```bash
