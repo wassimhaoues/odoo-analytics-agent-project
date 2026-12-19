@@ -302,14 +302,49 @@ def _find_category(env, name):
     return found
 
 
+def _simulated_sales(env, category, sku, start, end):
+    """What the demo visitors bought: one product for each order, and no Odoo order (ADR 0015)."""
+    snapshot = env["vela.analytics.metric"]._snapshot(dataset="demo", since=start, until=end)
+    orders = snapshot["metrics"].filtered(
+        lambda m: m.metric_key == "events.order_confirmed" and m.segment == "all")
+    metrics = snapshot["metrics"].filtered(lambda m: m.metric_key == "order_confirmed")
+    in_category = env["product.template"].search(
+        [("public_categ_ids", "child_of", category.ids)]) if category else None
+    only = env["vela.analytics.event"]._sku_of(_find_products(env, sku)[0])[0] if sku else None
+    sold, shown = [], metrics.browse()
+    for segment, rows in metrics.grouped("segment").items():
+        model_sku = segment.removeprefix("product:")
+        try:
+            template = _find_products(env, model_sku).product_tmpl_id
+        except ToolError:    # gone or renamed since
+            template = env["product.template"]
+        if (only and model_sku != only) or (category and template not in in_category):
+            continue
+        shown += rows
+        sold.append({"sku": model_sku, "product": template.name or None,
+                     "units": _number(sum(rows.mapped("value")))})
+    sold.sort(key=lambda product: (-product["units"], product["sku"]))
+    return {
+        **_freshness(snapshot, start, end),
+        "units_sold": sum(product["units"] for product in sold) if metrics else None,
+        "products": sold[:DEFAULT_TOP],
+        "truncated": len(sold) > DEFAULT_TOP,
+        "products_measured_from": _iso(min(metrics.mapped("window_start"), default=None)),
+        "orders_of_all_products": _number(sum(orders.mapped("value"))) if orders else None,
+        "orders_measured_from": _iso(min(orders.mapped("window_start"), default=None)),
+        "note": "one product for each simulated order; their amount is not known",
+    }, shown
+
+
 def get_sales(env, dataset, category=None, sku=None, since=None, until=None):
     """Goods sold in confirmed orders, without anything about the customers (plan 0003 §6)."""
     start, end = _parse_range(since, until)
     domain = [("order_id.state", "=", "sale"), ("order_id.date_order", ">=", start),
               ("order_id.date_order", "<", end), ("display_type", "=", False),
               ("product_id.type", "=", "consu")]    # not the delivery, which is a service
-    if category:
-        domain.append(("product_id.public_categ_ids", "child_of", _find_category(env, category).ids))
+    categories = _find_category(env, category) if category else None
+    if categories:
+        domain.append(("product_id.public_categ_ids", "child_of", categories.ids))
     if sku:
         domain.append(("product_id", "in", _find_products(env, sku).ids))
     lines = env["sale.order.line"].search(domain)
@@ -331,16 +366,11 @@ def get_sales(env, dataset, category=None, sku=None, since=None, until=None):
     } for template, rows in lines.grouped(lambda row: row.product_id.product_tmpl_id).items()),
         key=lambda product: (-product["units"], product["product"]))
     all_orders = env.user.has_group("sales_team.group_sale_salesman_all_leads")
-    simulated = {}
-    if dataset == "demo":    # the demo visitors order too, but they create no Odoo order
-        snapshot = env["vela.analytics.metric"]._snapshot(dataset=dataset, since=start, until=end)
-        metrics = snapshot["metrics"].filtered(
-            lambda m: m.metric_key == "events.order_confirmed" and m.segment == "all")
-        simulated = {"simulated_orders": {
-            "orders": _number(sum(metrics.mapped("value"))) if metrics else None,
-            "measured_from": _iso(min(metrics.mapped("window_start"), default=None)),
-            "note": "demo visitors, all products together: which products they bought is not known",
-        }}
+    simulated, evidence = {}, _evidence(lines.order_id)
+    if dataset == "demo":
+        sales, metrics = _simulated_sales(env, categories, sku, start, end)
+        simulated = {"simulated_sales": sales}
+        evidence += _evidence(metrics)
     return {
         "data": {
             "source": "confirmed Odoo orders",
@@ -356,7 +386,7 @@ def get_sales(env, dataset, category=None, sku=None, since=None, until=None):
             "truncated": len(products) > MAX_ROWS,
             "products": products[:MAX_ROWS],
         },
-        "evidence": _evidence(lines.order_id),
+        "evidence": evidence,
     }
 
 
@@ -595,8 +625,9 @@ TOOLS = {
         get_sales, "dataset",
         "What the shop sold: confirmed orders, units and amount (tax included, delivery not), in "
         "total and for each product, best sellers first. Returns are not deducted. 0 is a real "
-        "zero. In demo data, simulated_orders counts the orders of the demo visitors: for the "
-        "number of orders give it first, then the Odoo orders. Never use cart adds as sales.",
+        "zero. In demo data, simulated_sales is what the demo visitors bought: answer with it "
+        "first and say it is simulated, then give the Odoo orders, never added together. "
+        "Never use cart adds as sales.",
         {"category": {"type": "string", "description":
                       "Exact category name, like Smartphones. A wrong name returns the list"},
          "sku": _SKU, **_PERIOD}, []),

@@ -93,7 +93,8 @@ class VelaAnalyticsMetric(models.Model):
         _count_events(Event._read_group(domain, ["event", "device", "source"], ["__count"]),
                       values)
         for event, sku, count in Event._read_group(
-                domain + [("event", "in", ("add_to_cart", "product_view")), ("sku", "!=", False)],
+                domain + [("event", "in", ("add_to_cart", "product_view", "order_confirmed")),
+                          ("sku", "!=", False)],
                 ["event", "sku"], ["__count"]):
             values[(event, f"product:{sku}")][0] = count
         zero = Event.search_count(domain + [("event", "=", "search"),

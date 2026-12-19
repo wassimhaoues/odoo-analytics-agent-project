@@ -119,6 +119,7 @@ Content-Type: application/json
 | `checkout_error_ratio` | `all`, `device:<device>` | checkout_error / checkout_started → ratio |
 | `add_to_cart` | `product:<sku>` | count → count |
 | `product_view` | `product:<sku>` | count → count (ADR 0014; no alert) |
+| `order_confirmed` | `product:<sku>` | count → count (ADR 0015; simulated orders only: a real one names no product) |
 | `search_zero_results` | `all` | searches with 0 results → count |
 
 `vela.analytics.alert`: `checkout_error_spike`, `demand_spike`, `zero_result_search_spike`, one per

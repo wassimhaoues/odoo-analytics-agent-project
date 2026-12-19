@@ -60,22 +60,22 @@ class Window:
                 self._add(session, device, t + 4, "add_to_cart", page=path, product=sku, quantity=1)
                 cart.append(sku)
         if cart and rng.random() < 0.6:
-            self._checkout(session, device, t + 10, 0.05, ("form_validation", "address_invalid"))
+            self._checkout(session, device, t + 10, rng.choice(cart), 0.05, ("form_validation", "address_invalid"))
 
-    def _checkout(self, session, device, t, error_rate, codes):
+    def _checkout(self, session, device, t, sku, error_rate, codes):
         self._add(session, device, t, "checkout_started", page="/shop/checkout")
         if self.rng.random() < error_rate:
             self._add(session, device, t + 20, "checkout_error", page="/shop/payment",
                       error_code=self.rng.choice(codes))
         elif self.rng.random() < 0.6:
             self._add(session, device, t + 30, "order_confirmed", page="/shop/confirmation",
-                      quantity=1)
+                      product=sku, quantity=1)
 
     def spike(self, scenario, volume, sku):
         for _i in range(max(12, int(volume * 1.5))):
             session, device, t = self._session()
             if scenario == "checkout_error_spike":
-                self._checkout(session, device, t, 0.5, ("payment_error",))
+                self._checkout(session, device, t, self.rng.choice(self.catalog)[0], 0.5, ("payment_error",))
             elif scenario == "demand_spike":
                 path = dict(self.catalog)[sku]
                 self._add(session, device, t, "product_view", page=path, product=sku)

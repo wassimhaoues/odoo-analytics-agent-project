@@ -249,11 +249,25 @@ class TestTools(TransactionCase):
         self.assertEqual((data["units_sold"], data["orders"], data["products"]), (0, 0, []))
 
         # Demo visitors order too, without an Odoo order. Never shown in real data
-        self.assertEqual(data["simulated_orders"]["orders"], None)
+        self.assertIsNone(data["simulated_sales"]["orders_of_all_products"])
         self._metric(0, 7, key="events.order_confirmed")
-        self.assertEqual(self._run("get_sales", staff, **DAY)["data"]["simulated_orders"]["orders"], 7)
+        data = self._run("get_sales", staff, **DAY)["data"]["simulated_sales"]
+        self.assertEqual((data["orders_of_all_products"], data["units_sold"]), (7, None))    # unknown
+        for minute, count, code in ((0, 4, "VT-TEST-201"), (5, 1, "VT-TEST-201"), (5, 9, "VT-TEST-202"),
+                                    (5, 1, "VT-GONE-001")):
+            self._metric(minute, count, key="order_confirmed", segment=f"product:{code}")
+        result = self._run("get_sales", staff, category="Test phones", **DAY)
+        data = result["data"]["simulated_sales"]
+        self.assertEqual(data["products"], [{"sku": "VT-TEST-201", "product": "Phone", "units": 5}])
+        self.assertEqual((data["units_sold"], result["data"]["units_sold"]), (5, 3))    # never mixed
+        self.assertEqual(sum(e["model"] == "vela.analytics.metric" for e in result["evidence"]), 2)
+        data = self._run("get_sales", staff, **DAY)["data"]["simulated_sales"]
+        self.assertEqual([p["units"] for p in data["products"]], [9, 5, 1])
+        for code, units in (("VT-TEST-202", 9), ("VT-TEST-001", 0)):
+            data = self._run("get_sales", staff, sku=code, **DAY)["data"]["simulated_sales"]
+            self.assertEqual(data["units_sold"], units)
         real = self._run("get_sales", self._analysis(self.staff, "real"), **DAY)["data"]
-        self.assertNotIn("simulated_orders", real)
+        self.assertNotIn("simulated_sales", real)
         self.assertEqual(real["units_sold"], 8)
 
         self._refused("one of: .*Test phones", "get_sales", staff, category="phone", **DAY)

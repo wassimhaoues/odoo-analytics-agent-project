@@ -73,8 +73,8 @@ def journey(rng, catalog, failure_rate):
         yield (wait, "✗ ORDER FAILED", "red", "checkout_error",
                {"page": "/shop/payment", "error_code": "server_error"})
     else:
-        yield (wait, "✓ order confirmed", "green", "order_confirmed",
-               {"page": "/shop/confirmation", "quantity": 1})
+        yield (wait, f"✓ order confirmed: {title(path)}", "green", "order_confirmed",
+               {"page": "/shop/confirmation", "product": sku, "quantity": 1})
 
 
 def envelope(rng, session, device, event, fields, now):

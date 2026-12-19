@@ -70,7 +70,8 @@ def _segment_kinds(metric_key):
     if metric_key.startswith("events."):
         return {"all", "device", "source"} if metric_key[7:] in EVENTS else None
     return {"checkout_error_ratio": {"all", "device"}, "add_to_cart": {"product"},
-            "product_view": {"product"}, "search_zero_results": {"all"}}.get(metric_key)
+            "product_view": {"product"}, "order_confirmed": {"product"},
+            "search_zero_results": {"all"}}.get(metric_key)
 
 
 def _dataset(row):

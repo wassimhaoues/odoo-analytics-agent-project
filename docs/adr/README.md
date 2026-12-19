@@ -16,3 +16,4 @@
 | [0012](0012-ai-agent-architecture.md) | AI agent: own loop in the Odoo server, allow-listed tools over `_snapshot`, one write tool that only creates a proposal, human approval, LLM behind a provider interface with a mock | accepted |
 | [0013](0013-openai-sdk-and-gpt-live.md) | Real LLM: OpenAI through its SDK (`gpt-6.2-sol`), our own Odoo image, GPT-Live for the voice in front of the same loop | accepted |
 | [0014](0014-product-views-by-product.md) | Product views counted for each product, in Odoo and in Spark | proposed |
+| [0015](0015-products-of-simulated-orders.md) | Simulated orders say which product they contain, counted in Odoo and in Spark | proposed |
