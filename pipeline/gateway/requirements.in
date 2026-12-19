@@ -1,0 +1,7 @@
+# Python packages of the gateway. After a change, run both (the second file includes the first):
+#   uv pip compile pipeline/gateway/requirements.in --python-version 3.12 --generate-hashes --no-annotate --no-header -o pipeline/gateway/requirements.txt
+#   uv pip compile pipeline/requirements-dev.in --python-version 3.12 --generate-hashes --no-annotate --no-header -o pipeline/requirements-dev.txt
+fastapi==0.165.0
+uvicorn==0.55.0
+confluent-kafka==2.16.2
+psycopg[binary]==3.3.10
